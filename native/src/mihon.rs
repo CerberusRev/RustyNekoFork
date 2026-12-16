@@ -128,19 +128,10 @@ fn detect_native_provider(source_name: &str) -> Option<Provider> {
         .filter(|ch| ch.is_ascii_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect::<String>();
-    if normalized.contains("weebcentral") {
-        return Some(Provider::WeebCentral);
-    }
-    if normalized.contains("mangadex") {
-        return Some(Provider::MangaDex);
-    }
-    if normalized.contains("mangapill") {
-        return Some(Provider::MangaPill);
-    }
-    if normalized.contains("mangadot") {
-        return Some(Provider::MangaDot);
-    }
-    None
+    Provider::ALL
+        .iter()
+        .copied()
+        .find(|provider| normalized.contains(provider.id()))
 }
 
 fn resolve_backup_series(source_name: Option<&str>, raw_url: &str) -> Option<(Provider, Url)> {
@@ -155,13 +146,7 @@ fn resolve_backup_series(source_name: Option<&str>, raw_url: &str) -> Option<(Pr
     }
 
     let provider = source_name.and_then(detect_native_provider)?;
-    let base = match provider {
-        Provider::WeebCentral => "https://weebcentral.com/",
-        Provider::MangaDex => "https://mangadex.org/",
-        Provider::MangaPill => "https://mangapill.com/",
-        Provider::MangaDot => "https://mangadot.net/",
-    };
-    let base_url = Url::parse(base).ok()?;
+    let base_url = Url::parse(provider.base_url()).ok()?;
     let candidate = if provider == Provider::MangaDex && trimmed.starts_with("/manga/") {
         let id = trimmed.trim_start_matches("/manga/").trim_matches('/');
         base_url.join(&format!("title/{id}")).ok()?

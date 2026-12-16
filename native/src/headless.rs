@@ -166,7 +166,6 @@ impl RuntimeSettings {
 struct Bookmark {
     title: String,
     url: String,
-    #[serde(with = "provider_id_serde")]
     #[serde(default)]
     provider: Provider,
     #[serde(default)]
@@ -900,7 +899,6 @@ struct ActivityItem {
 #[derive(Deserialize)]
 struct SearchQuery {
     q: String,
-    #[serde(with = "provider_id_serde")]
     #[serde(default)]
     provider: Provider,
 }
@@ -909,7 +907,6 @@ struct SearchQuery {
 struct AddBookmark {
     title: String,
     url: String,
-    #[serde(with = "provider_id_serde")]
     #[serde(default)]
     provider: Provider,
     #[serde(default)]
@@ -932,37 +929,9 @@ struct BookmarkDestination {
 struct SearchResult {
     title: String,
     url: String,
-    #[serde(with = "provider_id_serde")]
     provider: Provider,
     cover_url: Option<String>,
     bookmarked: bool,
-}
-
-mod provider_id_serde {
-    use crate::provider::Provider;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S>(provider: &Provider, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(provider.id())
-    }
-
-    pub fn deserialize<'de, D>(deserializer: D) -> Result<Provider, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match String::deserialize(deserializer)?.as_str() {
-            "weebcentral" | "weeb_central" => Ok(Provider::WeebCentral),
-            "mangadex" | "manga_dex" => Ok(Provider::MangaDex),
-            "mangapill" | "manga_pill" => Ok(Provider::MangaPill),
-            "mangadot" | "manga_dot" => Ok(Provider::MangaDot),
-            value => Err(serde::de::Error::custom(format!(
-                "unsupported provider `{value}`"
-            ))),
-        }
-    }
 }
 
 #[derive(Clone)]
@@ -1456,7 +1425,12 @@ fn query_token(request: &axum::extract::Request) -> Option<(String, String)> {
 fn rendered_index() -> &'static str {
     static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     PAGE.get_or_init(|| {
-        HTML.replace("__RUSTYNEKO_VERSION__", env!("CARGO_PKG_VERSION"))
+        let options = Provider::ALL
+            .iter()
+            .map(|p| format!(r#"<option value="{}">{}</option>"#, p.id(), p.label()))
+            .collect::<String>();
+        HTML.replace("__PROVIDER_OPTIONS__", &options)
+            .replace("__RUSTYNEKO_VERSION__", env!("CARGO_PKG_VERSION"))
             .replace(
                 "__RUSTYNEKO_BUILD_DATE__",
                 option_env!("RUSTYNEKO_BUILD_DATE").unwrap_or("unknown"),
@@ -1476,7 +1450,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "ok": true,
         "product": "RustyNeko",
-        "connector": "weebcentral, mangadex, mangapill, mangadot",
+        "connector": Provider::ALL.iter().map(|p| p.id()).collect::<Vec<_>>().join(", "),
         "poll_interval_seconds": poll_interval,
         "next_check_at": next_check_at,
         "auto_download": settings.auto_download,
@@ -1489,12 +1463,7 @@ async fn health(State(state): State<AppState>) -> Json<serde_json::Value> {
         "cached_covers": cached_covers,
         "cover_cache_bytes": cover_bytes,
         "request_delay_ms": state.config.request_delay.as_millis(),
-        "provider_delays_ms": {
-            "weebcentral": settings.delay_for(Provider::WeebCentral),
-            "mangadex": settings.delay_for(Provider::MangaDex),
-            "mangapill": settings.delay_for(Provider::MangaPill),
-            "mangadot": settings.delay_for(Provider::MangaDot),
-        },
+        "provider_delays_ms": Provider::ALL.iter().map(|&p| (p.id(), settings.delay_for(p))).collect::<std::collections::BTreeMap<_, _>>(),
         "auth_required": state
             .config
             .auth_token
@@ -1568,27 +1537,38 @@ async fn update_scheduler(
     Json(settings).into_response()
 }
 
-async fn get_bookmarks(State(state): State<AppState>) -> Json<Vec<Bookmark>> {
-    let mut bookmarks = state.bookmarks.lock().await.clone();
-    sort_bookmarks(&mut bookmarks);
-    for bookmark in &mut bookmarks {
-        if bookmark.provider != Provider::MangaDex
-            && bookmark
-                .cover_url
-                .as_deref()
-                .is_some_and(|url| validated_cover_url(bookmark.provider, url).is_some())
-        {
-            if let Ok(id) = provider_series_id(bookmark.provider, &bookmark.url) {
-                bookmark.cover_url = Some(format!("/api/covers/{}/{}", bookmark.provider.id(), id));
-            } else {
-                bookmark.cover_url = None;
-            }
-        } else {
-            // MangaDex artwork is intentionally not fetched or exposed.
-            bookmark.cover_url = None;
+// API-only fields stay out of the on-disk bookmark format.
+#[derive(Serialize)]
+struct BookmarkResponse {
+    #[serde(flatten)]
+    bookmark: Bookmark,
+    series_id: Option<String>,
+}
+
+impl From<Bookmark> for BookmarkResponse {
+    fn from(mut bookmark: Bookmark) -> Self {
+        let provider = bookmark.provider;
+        let series_id = provider_series_id(provider, &bookmark.url).ok();
+        // MangaDex artwork is intentionally not fetched or exposed.
+        bookmark.cover_url = bookmark
+            .cover_url
+            .as_deref()
+            .filter(|url| {
+                provider != Provider::MangaDex && validated_cover_url(provider, url).is_some()
+            })
+            .and(series_id.as_ref())
+            .map(|id| format!("/api/covers/{provider}/{id}"));
+        Self {
+            bookmark,
+            series_id,
         }
     }
-    Json(bookmarks)
+}
+
+async fn get_bookmarks(State(state): State<AppState>) -> Json<Vec<BookmarkResponse>> {
+    let mut bookmarks = state.bookmarks.lock().await.clone();
+    sort_bookmarks(&mut bookmarks);
+    Json(bookmarks.into_iter().map(BookmarkResponse::from).collect())
 }
 
 async fn get_cover(
@@ -1600,7 +1580,7 @@ async fn get_cover(
         .get(header::IF_NONE_MATCH)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
-    let Some(provider) = parse_provider(&provider) else {
+    let Some(provider) = Provider::from_id(&provider) else {
         return (StatusCode::NOT_FOUND, "cover not found").into_response();
     };
     let (cache_path, cover_url) = {
@@ -1761,16 +1741,6 @@ fn etag_matches(header_value: &str, etag: &str) -> bool {
     header_value.split(',').map(str::trim).any(|candidate| {
         candidate == "*" || candidate == etag || candidate.strip_prefix("W/") == Some(etag)
     })
-}
-
-fn parse_provider(raw: &str) -> Option<Provider> {
-    match raw {
-        "weebcentral" => Some(Provider::WeebCentral),
-        "mangadex" => Some(Provider::MangaDex),
-        "mangapill" => Some(Provider::MangaPill),
-        "mangadot" => Some(Provider::MangaDot),
-        _ => None,
-    }
 }
 
 fn validated_cover_url(provider: Provider, raw: &str) -> Option<Url> {
@@ -2466,12 +2436,8 @@ async fn remove_bookmark_by_provider(
     State(state): State<AppState>,
     AxumPath((provider, id)): AxumPath<(String, String)>,
 ) -> impl IntoResponse {
-    let provider = match provider.as_str() {
-        "weebcentral" => Provider::WeebCentral,
-        "mangadex" => Provider::MangaDex,
-        "mangapill" => Provider::MangaPill,
-        "mangadot" => Provider::MangaDot,
-        _ => return StatusCode::BAD_REQUEST,
+    let Some(provider) = Provider::from_id(&provider) else {
+        return StatusCode::BAD_REQUEST;
     };
     remove_bookmark_inner(&state, provider, &id).await
 }
@@ -2527,12 +2493,6 @@ fn series_id(raw: &str) -> Result<String> {
 
 fn provider_series_id(provider: Provider, raw: &str) -> Result<String> {
     let url = Url::parse(raw)?;
-    let found =
-        Provider::from_series_url(raw).ok_or_else(|| anyhow::anyhow!("unsupported manga URL"))?;
-    anyhow::ensure!(
-        found == provider,
-        "URL does not match the selected provider"
-    );
     provider
         .series_id_from_url(&url)
         .ok_or_else(|| anyhow::anyhow!("invalid series identifier"))
@@ -4224,6 +4184,15 @@ mod library_reader_tests {
     #[test]
     fn dashboard_renders_version_and_build_date() {
         let page = rendered_index();
+        assert!(!page.contains("__PROVIDER_OPTIONS__"));
+        for provider in Provider::ALL {
+            let option = format!(
+                r#"<option value="{}">{}</option>"#,
+                provider.id(),
+                provider.label()
+            );
+            assert_eq!(page.matches(&option).count(), 1);
+        }
         assert!(page.contains("RustyNeko v"));
         assert!(page.contains(env!("CARGO_PKG_VERSION")));
         assert!(!page.contains("__RUSTYNEKO_VERSION__"));
@@ -5602,6 +5571,25 @@ mod auth_tests {
             .await
             .unwrap();
         assert_eq!(third.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn dashboard_gets_validated_ids_without_changing_saved_bookmarks() {
+        let mut bookmark = bookmark_with_markers("", "");
+        let saved = serde_json::to_value(&bookmark).unwrap();
+        assert!(saved.get("series_id").is_none());
+        let response = serde_json::to_value(BookmarkResponse::from(bookmark.clone())).unwrap();
+        assert_eq!(response["series_id"], "01TEST");
+        assert_eq!(response["provider"], "weebcentral");
+        assert_eq!(response["url"], saved["url"]);
+
+        bookmark.provider = Provider::MangaDot;
+        assert!(BookmarkResponse::from(bookmark.clone()).series_id.is_none());
+        bookmark.url = "https://mangadot.to/manga/115".into();
+        assert_eq!(
+            BookmarkResponse::from(bookmark).series_id.as_deref(),
+            Some("115")
+        );
     }
 
     #[tokio::test]

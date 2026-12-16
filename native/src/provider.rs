@@ -5,77 +5,71 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
-#[serde(rename_all = "snake_case")]
-pub enum Provider {
+// One declaration drives persistence, CLI choices, UI order and import origins.
+// Keep IDs stable across releases. Aliases are for deserialization only.
+macro_rules! providers {
+    ($($(#[$attr:meta])* $variant:ident => ($id:literal, $alias:literal, $host:literal, $delay:literal)),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, ValueEnum)]
+        pub enum Provider {
+            $(
+                $(#[$attr])*
+                #[serde(rename = $id, alias = $alias)]
+                #[value(name = $id)]
+                $variant,
+            )+
+        }
+
+        impl Provider {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            pub fn id(self) -> &'static str {
+                match self { $(Self::$variant => $id),+ }
+            }
+
+            pub fn from_id(id: &str) -> Option<Self> {
+                match id { $($id => Some(Self::$variant),)+ _ => None }
+            }
+
+            pub fn label(self) -> &'static str {
+                match self { $(Self::$variant => stringify!($variant)),+ }
+            }
+
+            pub fn base_url(self) -> &'static str {
+                match self { $(Self::$variant => concat!("https://", $host, "/")),+ }
+            }
+
+            pub fn default_request_delay_ms(self) -> u64 {
+                match self { $(Self::$variant => $delay),+ }
+            }
+
+            #[cfg(feature = "gui")]
+            pub fn favicon_url(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!("https://www.google.com/s2/favicons?domain=", $host, "&sz=32")),+
+                }
+            }
+        }
+    };
+}
+
+providers! {
     #[default]
-    #[serde(rename = "weebcentral", alias = "weeb_central")]
-    #[value(name = "weebcentral")]
-    WeebCentral,
-    #[serde(rename = "mangadex", alias = "manga_dex")]
-    #[value(name = "mangadex")]
-    MangaDex,
-    #[serde(rename = "mangapill", alias = "manga_pill")]
-    #[value(name = "mangapill")]
-    MangaPill,
-    #[serde(rename = "mangadot", alias = "manga_dot")]
-    #[value(name = "mangadot")]
-    MangaDot,
+    WeebCentral => ("weebcentral", "weeb_central", "weebcentral.com", 2_500),
+    MangaDex => ("mangadex", "manga_dex", "mangadex.org", 1_600),
+    MangaPill => ("mangapill", "manga_pill", "mangapill.com", 1_200),
+    MangaDot => ("mangadot", "manga_dot", "mangadot.net", 1_200),
 }
 
 impl Provider {
-    pub fn default_request_delay_ms(self) -> u64 {
-        match self {
-            Self::WeebCentral => 2_500,
-            Self::MangaDex => 1_600,
-            Self::MangaPill | Self::MangaDot => 1_200,
-        }
-    }
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::WeebCentral => "weebcentral",
-            Self::MangaDex => "mangadex",
-            Self::MangaPill => "mangapill",
-            Self::MangaDot => "mangadot",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::WeebCentral => "WeebCentral",
-            Self::MangaDex => "MangaDex",
-            Self::MangaPill => "MangaPill",
-            Self::MangaDot => "MangaDot",
-        }
-    }
-
-    #[cfg(feature = "gui")]
-    pub fn favicon_url(self) -> &'static str {
-        match self {
-            Self::WeebCentral => "https://www.google.com/s2/favicons?domain=weebcentral.com&sz=32",
-            Self::MangaDex => "https://www.google.com/s2/favicons?domain=mangadex.org&sz=32",
-            Self::MangaPill => "https://www.google.com/s2/favicons?domain=mangapill.com&sz=32",
-            Self::MangaDot => "https://www.google.com/s2/favicons?domain=mangadot.to&sz=32",
-        }
-    }
-
     pub fn from_series_url(raw: &str) -> Option<Self> {
         let url = Url::parse(raw).ok()?;
         if url.scheme() != "https" {
             return None;
         }
-        match url.host_str()? {
-            "weebcentral.com" if crate::connector::series_id_from_url(&url).is_some() => {
-                Some(Self::WeebCentral)
-            }
-            "mangadex.org" if series_path_id(&url, "title").is_some() => Some(Self::MangaDex),
-            "mangapill.com" if manga_pill_series_id(&url).is_some() => Some(Self::MangaPill),
-            host if mangadot_host(host) && manga_dot_series_id(&url).is_some() => {
-                Some(Self::MangaDot)
-            }
-            _ => None,
-        }
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|provider| provider.series_id_from_url(&url).is_some())
     }
 
     pub fn series_id_from_url(self, url: &Url) -> Option<String> {
@@ -214,6 +208,31 @@ fn is_uuid(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_matches_cli_and_saved_ids() {
+        assert_eq!(Provider::ALL, Provider::value_variants());
+        assert_eq!(Provider::ALL[0], Provider::default());
+        for &provider in Provider::ALL {
+            let id = provider.id();
+            assert_eq!(Provider::from_id(id), Some(provider));
+            assert_eq!(Provider::from_str(id, false).unwrap(), provider);
+            assert_eq!(serde_json::to_value(provider).unwrap(), id);
+            assert_eq!(Url::parse(provider.base_url()).unwrap().scheme(), "https");
+        }
+        for (alias, provider) in [
+            ("weeb_central", Provider::WeebCentral),
+            ("manga_dex", Provider::MangaDex),
+            ("manga_pill", Provider::MangaPill),
+            ("manga_dot", Provider::MangaDot),
+        ] {
+            assert_eq!(
+                Provider::deserialize(serde_json::json!(alias)).unwrap(),
+                provider
+            );
+            assert_eq!(Provider::from_id(alias), None);
+        }
+    }
 
     #[test]
     fn identifies_mangadot_series_and_chapters() {

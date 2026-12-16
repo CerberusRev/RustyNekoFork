@@ -47,12 +47,7 @@ pub fn export_hakuneko_bookmarks(bookmarks: &[ImportedBookmark]) -> Result<Vec<u
     let rows: Vec<LegacyBookmark> = bookmarks
         .iter()
         .map(|entry| {
-            let connector_id = match entry.provider {
-                Provider::WeebCentral => "weebcentral",
-                Provider::MangaDex => "mangadex",
-                Provider::MangaPill => "mangapill",
-                Provider::MangaDot => "mangadot",
-            };
+            let connector_id = entry.provider.id();
             let manga_key = Url::parse(&entry.url)
                 .ok()
                 .and_then(|url| {
@@ -145,45 +140,22 @@ fn provider_from_legacy_id(connector: &str) -> Option<Provider> {
         .flat_map(char::to_lowercase)
         .collect::<String>();
     match normalized.as_str() {
-        "weebcentral" => Some(Provider::WeebCentral),
-        "mangadex" => Some(Provider::MangaDex),
-        "mangapill" => Some(Provider::MangaPill),
-        "mangadot" | "mangadotnet" => Some(Provider::MangaDot),
-        _ => None,
+        "mangadotnet" => Some(Provider::MangaDot),
+        id => Provider::from_id(id),
     }
 }
 
 fn legacy_series_url(provider: Provider, key: &str) -> Option<Url> {
-    match provider {
-        Provider::WeebCentral => {
-            let base = Url::parse("https://weebcentral.com/").ok()?;
-            let url = Url::parse(key).or_else(|_| base.join(key)).ok()?;
-            (url.scheme() == "https" && provider.series_id_from_url(&url).is_some()).then_some(url)
+    let base = Url::parse(provider.base_url()).ok()?;
+    let url = match provider {
+        Provider::MangaDex if is_uuid(key) => base.join(&format!("title/{key}")),
+        Provider::MangaDot if !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()) => {
+            base.join(&format!("manga/{key}"))
         }
-        Provider::MangaDex => {
-            let base = Url::parse("https://mangadex.org/").ok()?;
-            if is_uuid(key) {
-                return base.join(&format!("title/{key}")).ok();
-            }
-            let url = Url::parse(key).or_else(|_| base.join(key)).ok()?;
-            (provider.series_id_from_url(&url).is_some()).then_some(url)
-        }
-        Provider::MangaPill => {
-            let base = Url::parse("https://mangapill.com/").ok()?;
-            let url = Url::parse(key).or_else(|_| base.join(key)).ok()?;
-            (url.scheme() == "https" && provider.series_id_from_url(&url).is_some()).then_some(url)
-        }
-        Provider::MangaDot => {
-            let base = Url::parse("https://mangadot.net/").ok()?;
-            let relative = if key.bytes().all(|byte| byte.is_ascii_digit()) && !key.is_empty() {
-                format!("manga/{key}")
-            } else {
-                key.to_owned()
-            };
-            let url = Url::parse(key).or_else(|_| base.join(&relative)).ok()?;
-            (provider.series_id_from_url(&url).is_some()).then_some(url)
-        }
+        _ => base.join(key),
     }
+    .ok()?;
+    provider.series_id_from_url(&url).map(|_| url)
 }
 
 fn is_uuid(value: &str) -> bool {
