@@ -1,0 +1,40 @@
+{
+  "comic": {
+    "title": "Harbor Boxing",
+    "slug": "harbor-boxing",
+    "chapters": [
+      {
+        "full_title": "Vol. 13 - Chapter 134: Champion",
+        "title": "Champion",
+        "url": "/read/harbor-boxing/en/vol/13/ch/134",
+        "published_on": "2025-06-24T13:05:00.000000Z",
+        "hidden": false,
+        "licensed": false
+      },
+      {
+        "full_title": "Hidden Chapter",
+        "title": "Hidden",
+        "url": "/read/harbor-boxing/en/vol/13/ch/135",
+        "published_on": null,
+        "hidden": true,
+        "licensed": false
+      },
+      {
+        "full_title": "Wrong Series",
+        "title": "Wrong",
+        "url": "/read/other-series/en/vol/1/ch/1",
+        "published_on": null,
+        "hidden": false,
+        "licensed": false
+      },
+      {
+        "full_title": "Vol. 13 - Chapter 133",
+        "title": "",
+        "url": "/read/harbor-boxing/en/vol/13/ch/133",
+        "published_on": "2025-06-10T10:00:00Z",
+        "hidden": false,
+        "licensed": false
+      }
+    ]
+  }
+}

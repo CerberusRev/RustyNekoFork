@@ -1,0 +1,32 @@
+{
+  "comics": [
+    {
+      "title": "Harbor Boxing",
+      "slug": "harbor-boxing",
+      "url": "/comics/harbor-boxing",
+      "thumbnail": "https://pizza.example/storage/comics/harbor/cover.jpg?v=1",
+      "hidden": 0
+    },
+    {
+      "title": "Hidden Draft",
+      "slug": "hidden-draft",
+      "url": "/comics/hidden-draft",
+      "thumbnail": "https://pizza.example/storage/comics/hidden/cover.jpg",
+      "hidden": 1
+    },
+    {
+      "title": "Bad Path",
+      "slug": "../escape",
+      "url": "/comics/../escape",
+      "thumbnail": null,
+      "hidden": false
+    },
+    {
+      "title": "Midnight Harbor",
+      "slug": "midnight-harbor",
+      "url": "/comics/midnight-harbor",
+      "thumbnail": "https://other.example/offsite.jpg",
+      "hidden": false
+    }
+  ]
+}

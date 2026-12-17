@@ -408,6 +408,98 @@ providers! {
         pacing: Pacing::new(1_500, 900),
         covers: CoverPolicy::hosts(&["manhuahot.com", "cdn.manhuahot.com"]), homepage: false
     },
+    [] LELManga => {
+        id: "lelmanga", alias: "lel_manga", host: "www.lelmanga.com", source: crate::mangastream::LELManga,
+        desktop_delay: lelmanga_ms, headless_delay: lelmanga_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["www.lelmanga.com"]), homepage: false
+    },
+    [] SushiScans => {
+        id: "sushiscans", alias: "sushi_scans", host: "sushiscan.net", source: crate::mangastream::SushiScans,
+        desktop_delay: sushiscans_ms, headless_delay: sushiscans_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["sushiscan.net", "c1.sushiscan.net"]), homepage: false
+    },
+    [] KomikStation => {
+        id: "komikstation", alias: "komik_station", host: "komikstation.org", source: crate::mangastream::KomikStation,
+        desktop_delay: komikstation_ms, headless_delay: komikstation_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["komikstation.org", "img.klikcdn.com"]), homepage: false
+    },
+    [] MangaSushi => {
+        id: "mangasushi", alias: "manga_sushi", host: "mangasushi.org", source: crate::madara::MangaSushi,
+        desktop_delay: mangasushi_ms, headless_delay: mangasushi_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["mangasushi.org"]), homepage: false
+    },
+    [] AquaManga => {
+        id: "aquamanga", alias: "aqua_manga", host: "aquamanga.io", source: crate::madara::AquaManga,
+        desktop_delay: aquamanga_ms, headless_delay: aquamanga_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["aquamanga.io"]), homepage: false
+    },
+    [] LilyManga => {
+        id: "lilymanga", alias: "lily_manga", host: "lilymanga.net", source: crate::madara::LilyManga,
+        desktop_delay: lilymanga_ms, headless_delay: lilymanga_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["lilymanga.net"]), homepage: false
+    },
+    [] GDScans => {
+        id: "gdscans", alias: "gd_scans", host: "gdscans.com", source: crate::madara::GDScans,
+        desktop_delay: gdscans_ms, headless_delay: gdscans_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["gdscans.com"]), homepage: false
+    },
+    [] MangaEclipse => {
+        id: "mangaeclipse", alias: "manga_eclipse", host: "mangaeclipse.com", source: crate::madara::MangaEclipse,
+        desktop_delay: mangaeclipse_ms, headless_delay: mangaeclipse_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["mangaeclipse.com"]), homepage: false
+    },
+    [] MangaOwl => {
+        id: "mangaowl", alias: "manga_owl", host: "mangaowl.io", source: crate::madara::MangaOwl,
+        desktop_delay: mangaowl_ms, headless_delay: mangaowl_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["mangaowl.io"]), homepage: false
+    },
+    [] TarotScans => {
+        id: "tarotscans", alias: "tarot_scans", host: "www.tarotscans.com", source: crate::madara::TarotScans,
+        desktop_delay: tarotscans_ms, headless_delay: tarotscans_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["www.tarotscans.com", "cdn1.cdnformanga.xyz"]), homepage: false
+    },
+    [] DankeFursLesen => {
+        id: "dankefurslesen", alias: "danke_furs_lesen", host: "danke.moe", source: crate::guya::DankeFursLesen,
+        desktop_delay: dankefurslesen_ms, headless_delay: dankefurslesen_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::Remote { proxy_hosts: &["danke.moe"], proxy_path_prefix: Some("/media/") },
+        homepage: true
+    },
+    [] Hachirumi => {
+        id: "hachirumi", alias: "hachirumi_scans", host: "hachirumi.com", source: crate::guya::Hachirumi,
+        desktop_delay: hachirumi_ms, headless_delay: hachirumi_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::Remote { proxy_hosts: &["hachirumi.com"], proxy_path_prefix: Some("/media/") },
+        homepage: true
+    },
+    [] HniScanTrad => {
+        id: "hniscantrad", alias: "hni_scantrad", host: "hni-scantrad.net", source: crate::pizzareader::HniScanTrad,
+        desktop_delay: hniscantrad_ms, headless_delay: hniscantrad_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["hni-scantrad.net"]), homepage: true
+    },
+    [] FMTeam => {
+        id: "fmteam", alias: "fm_team", host: "fmteam.fr", source: crate::pizzareader::FMTeam,
+        desktop_delay: fmteam_ms, headless_delay: fmteam_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["fmteam.fr"]), homepage: true
+    },
+    [] LupiTeam => {
+        id: "lupiteam", alias: "lupi_team", host: "lupiteam.net", source: crate::pizzareader::LupiTeam,
+        desktop_delay: lupiteam_ms, headless_delay: lupiteam_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["lupiteam.net"]), homepage: true
+    },
     #[cfg(test)] [#[cfg(any())]] #[value(skip)] Fixture => {
         id: "fixture", alias: "fixture_source", host: "fixture.example", source: crate::fixture_provider::Fixture,
         #[serde(skip)] desktop_delay: fixture_ms, headless_delay: fixture_delay_ms,
@@ -490,7 +582,7 @@ mod tests {
             assert_eq!(serde_json::to_value(provider).unwrap(), id);
             assert_eq!(Url::parse(provider.base_url()).unwrap().scheme(), "https");
         }
-        assert_eq!(Provider::ALL.len(), 10);
+        assert_eq!(Provider::ALL.len(), 25);
         for (alias, provider) in [
             ("weeb_central", Provider::WeebCentral),
             ("manga_dex", Provider::MangaDex),
@@ -502,6 +594,21 @@ mod tests {
             ("thunder_scans", Provider::ThunderScans),
             ("lh_translation", Provider::LHTranslation),
             ("manhua_hot", Provider::ManhuaHot),
+            ("lel_manga", Provider::LELManga),
+            ("sushi_scans", Provider::SushiScans),
+            ("komik_station", Provider::KomikStation),
+            ("manga_sushi", Provider::MangaSushi),
+            ("aqua_manga", Provider::AquaManga),
+            ("lily_manga", Provider::LilyManga),
+            ("gd_scans", Provider::GDScans),
+            ("manga_eclipse", Provider::MangaEclipse),
+            ("manga_owl", Provider::MangaOwl),
+            ("tarot_scans", Provider::TarotScans),
+            ("danke_furs_lesen", Provider::DankeFursLesen),
+            ("hachirumi_scans", Provider::Hachirumi),
+            ("hni_scantrad", Provider::HniScanTrad),
+            ("fm_team", Provider::FMTeam),
+            ("lupi_team", Provider::LupiTeam),
         ] {
             assert_eq!(
                 Provider::deserialize(serde_json::json!(alias)).unwrap(),
@@ -564,6 +671,18 @@ mod tests {
             (
                 Provider::ManhuaHot,
                 "https://cdn.manhuahot.com/uploads/cover.jpg",
+            ),
+            (
+                Provider::DankeFursLesen,
+                "https://danke.moe/media/manga/sample/cover.png",
+            ),
+            (
+                Provider::HniScanTrad,
+                "https://hni-scantrad.net/storage/comics/sample/cover.jpg",
+            ),
+            (
+                Provider::TarotScans,
+                "https://cdn1.cdnformanga.xyz/uploads/cover.webp",
             ),
         ] {
             assert!(provider.search_cover_url(url).is_some());

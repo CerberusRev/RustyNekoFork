@@ -1,0 +1,11 @@
+{
+  "chapter": {
+    "pages": [
+      "https://pizza.example/storage/comics/harbor/00.jpg?v=1",
+      "https://pizza.example/storage/comics/harbor/01.jpg?v=1",
+      "https://pizza.example/storage/comics/harbor/00.jpg?v=1#dup",
+      "http://pizza.example/storage/comics/harbor/insecure.jpg",
+      "https://other.example/storage/comics/harbor/offsite.jpg"
+    ]
+  }
+}

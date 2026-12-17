@@ -1,0 +1,28 @@
+{
+  "title": "Clockwork Atelier",
+  "slug": "clockwork-atelier",
+  "preferred_sort": ["2", "1"],
+  "chapters": {
+    "2": {
+      "title": "Second Bell",
+      "folder": "0002_abc123",
+      "groups": {
+        "1": ["01.png"],
+        "2": ["10.png?v2", "02.png", "../bad.png"]
+      },
+      "release_date": {
+        "2": 1767225600
+      }
+    },
+    "10.5": {
+      "title": "",
+      "folder": "0010_xyz789",
+      "groups": {
+        "1": ["01.jpg", "02.jpg"]
+      },
+      "release_date": {
+        "1": 1767312000
+      }
+    }
+  }
+}
