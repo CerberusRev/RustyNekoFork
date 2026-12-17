@@ -1,10 +1,10 @@
 # RustyNekoFork development handoff
 
-**Phase 2 is in progress on main.** Shared search, chapter listing, page resolution and Flame Comics have merged. Resume from the current fork main. The next work is provider metadata, covers and delay settings.
+**Phase 2 is ready for review.** Main contains shared search, chapter listing, page resolution and Flame Comics. [PR #5](https://github.com/CerberusRev/RustyNekoFork/pull/5) finishes provider registration, cover policy and delay settings. Keep the standalone Slint rewrite paused.
 
 ## Recover the exact working state
 
-| Item | Last verified state before this documentation commit |
+| Item | Last verified state at the Flame Comics checkpoint |
 | --- | --- |
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Initial fork base | [upstream at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
@@ -100,13 +100,17 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
 - Pasting `https://flamecomics.xyz/` into desktop or dashboard search selects FlameComics and combines Latest, Popular and Staff Picks. Title searches filter the comics in `/browse`. Keep the Next.js data and numeric page order covered by offline tests.
 - The 2026-12-17 live test returned 27 unique homepage hits, 321 chapters for Omniscient Reader’s Viewpoint, 14 pages for chapter 319 and one verified WebP response. The catalog snapshot contained 155 comics and 13 novels. Page URL order matched the reader HTML on three sampled chapters. Full downloads and Ally X behavior remain untested.
 - Run `cargo test --locked -p rustyneko --no-default-features live_flamecomics -- --ignored --nocapture` for a manual check. The cloud proxy required setting `RUSTYNEKO_TEST_CA_BUNDLE` to the trusted system CA bundle for this test only. Production TLS behavior is unchanged.
-- This addition still required frontend edits for homepage recognition and pacing. Move those rules into shared metadata as part of Phase 2.
+- The initial integration needed frontend edits for homepage recognition and pacing. PR #5 moves those rules into the provider registry.
 
-### Next actions
+### Provider metadata checkpoint
 
-1. Inventory the desktop cover cache and AniList fallback, the headless cover proxy and its host allowlists. Move source-specific policy into shared provider metadata. Retain strict HTTPS validation and the prohibition on sending MangaDex artwork to the dashboard. Add fixtures for blocked and allowed URLs.
-2. Consolidate delay settings without breaking saved profiles, environment variables or the existing settings API. Preserve distinct desktop, CLI and headless delays and the first-page rules.
-3. Prove the extension path with a fixture-backed provider. Aim for one provider module and one registry entry without new frontend dispatch branches. The current typed operations still match on the five sources inside each shared module. Keep the fixture out of production lists and test both feature configurations.
+- [PR #5](https://github.com/CerberusRev/RustyNekoFork/pull/5) targets main from `refactor/provider-metadata`. The last tested application commit is [87bf4a9](https://github.com/CerberusRev/RustyNekoFork/commit/87bf4a9d95ff98dda92ebbc20b50680171eae645). Follow the [Windows and Linux workflow](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50035537810) for the hosted result.
+- The registry dispatches search, chapters and pages to each source module. It also supplies homepage recognition, dashboard cover policy, CLI and desktop transfer pacing, and the desktop and dashboard delay controls. Existing saved preference keys, flat headless settings keys, environment variable precedence and first-page timing are preserved.
+- The desktop continues to use local cover files and AniList fallback. The dashboard uses HTTPS previews without credentials and a provider-scoped proxy for bookmarked covers. MangaDex artwork is excluded from the dashboard. Tests cover allowed and blocked URLs, including Flame Comics CDN paths.
+- The test-only fixture covers shared search, chapter and page dispatch, the CLI, desktop search and `GET /api/search`. The five production sources remain the only sources exposed in the CLI and dashboard selectors.
+- Linux local verification with Rust 1.100.1 passed formatting, both Clippy configurations and the headless check and build. Desktop tests had 212 passes and 4 ignored. Headless tests had 129 passes and 1 ignored. Compose validation, Dockerfile lint and a loopback Chromium smoke test passed. The browser verified the settings round-trip and Flame Comics homepage selection with a mocked search response. Live downloads, Windows handheld behavior and performance remain unverified at this commit.
+
+After review and merge, verify the main workflow artifacts. Start Phase 3 by pinning the HaruNeko revision and auditing licensing, attribution and connector template families.
 
 ## Subsequent milestones
 
