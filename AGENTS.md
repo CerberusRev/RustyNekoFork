@@ -109,8 +109,8 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 | File | Responsibility |
 | :--- | :--- |
 | `main.rs` | CLI entrypoint (`clap`), `reqwest` client setup, dispatches `ui`, `read`, `headless`, `search`, `chapters`, `download`, `import-tachibk`. |
-| `provider.rs` | `Provider` enum (`WeebCentral`, `MangaDex`, `MangaPill`, `MangaDot`, `FlameComics`), strict HTTPS series/chapter URL validation, chapter markers. |
-| `search.rs` | Shared `Provider::search` dispatch and `SearchHit` conversions for desktop, CLI and dashboard. |
+| `provider.rs` | Registry of built-in sources, shared operation dispatch and HTTPS validation. Defines homepage search, cover policy, pacing, desktop preference keys and headless settings keys. |
+| `search.rs` | `SearchHit` conversions and desktop HTTP error handling for shared provider search. |
 | `chapters.rs` | Validated series and chapter listing, shared IDs, dates and MangaDex metadata. |
 | `pages.rs` | Validated chapter references, page URL resolution and transfer options for the CLI and desktop. |
 | `connector.rs` | Side-effect-free HTML parsers (`scraper`) for **WeebCentral** (`parse_search_results`, `parse_homepage_results`, `parse_chapters`, `parse_image_urls`), anti-bot interstitial detection (`validate_site_response`), magic-byte image extension detection (`image_extension_from_content`). |
@@ -185,7 +185,11 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
    - Always sanitize series/chapter names via `archive::safe_path_component` before touching disk.
    - In the headless CBZ API (`headless.rs`), `resolve_cbz_path` rejects `.`, `..`, `/`, `\`, and non-`.cbz` filenames to prevent path traversal outside `download_dir`.
    - The headless server accepts loopback `Host` values plus `RUSTYNEKO_ALLOWED_HOSTS`, requires JSON/binary content types on mutating routes, and caps chapter pages (`MAX_PAGE_DOWNLOAD_BYTES`, `MAX_PAGES_PER_CHAPTER`) while rejecting non-HTTPS/private image hosts.
-4. **MangaDex web policy**: Never expose or hotlink MangaDex cover URLs to the web dashboard (`cover_url = None`).
+4. **Cover policy**. Dashboard search can show validated HTTPS cover URLs
+   without credentials. The bookmark cover proxy only fetches from the
+   registered hosts and paths, with redirects disabled. MangaDex artwork is
+   excluded from both web paths. The desktop retains its local cover cache
+   and AniList fallback.
 5. **File publication**. Build a CBZ as a temporary sibling of the final archive,
    validate the generated pages, then publish it with `persist`. The headless
    server writes JSON through a synced temporary sibling. Desktop bookmarks,
@@ -241,12 +245,20 @@ cargo clean --profile dev
 
 ## 8. Adding a New Manga Connector
 
-1. Register the variant in `providers!` in `native/src/provider.rs`. Supply the stable ID, saved alias, canonical host and default delay in milliseconds. The registry supplies CLI choices, desktop and dashboard lists, health metadata and import origins. Implement strict HTTPS series and chapter URL validation. The dashboard uses the validated `series_id` returned by `GET /api/bookmarks`.
-2. Create `native/src/<source>.rs` containing typed network calls and side-effect-free HTML/JSON parsers (with anti-bot detection).
-3. Add the source to `Provider::search` in `search.rs` and convert results to `SearchHit`. Keep pacing, bookmark state and output formatting with the caller. Test URL validation, limits, covers and parsing with offline fixtures.
-4. Implement listing in `SeriesRef::list_chapters` in `chapters.rs`. Preserve source order and stable IDs. Keep dates and credits available to consumers.
-5. Implement page resolution in `ChapterRef::page_urls` in `pages.rs`. Verify the URL marker matches the listing ID. Document referer, user-agent and pacing requirements. Reuse the existing transfer and archive helpers.
-6. Check cover policy and delay settings in `gui.rs`, `headless.rs` and `headless.html`. For nonstandard import aliases or paths, extend `bookmark_import.rs` and `mihon.rs`.
+1. Implement `provider::Source` in `native/src/<source>.rs` and declare that
+   module in `main.rs`. Validate series and chapter IDs, normalize search
+   results to `SearchHit` and chapter listings to `RemoteChapter`, and keep
+   parser fixtures offline. Stop at verification interstitials.
+2. Add one entry in `providers!` in `native/src/provider.rs` with the stable
+   ID, saved alias, host, settings field names, pacing, cover policy and any
+   homepage-search support. The registry drives search choices and delay
+   controls for the desktop and dashboard, CLI choices and health metadata.
+3. Preserve chapter order, release dates and available credits. Resolve
+   pages from validated chapter references and keep page transfer and
+   archive handling in the shared callers.
+4. Extend `bookmark_import.rs` or `mihon.rs` if the source has nonstandard
+   import aliases or paths. Use `fixture_provider.rs` as an offline example
+   of how the same registration reaches the desktop, CLI and headless API.
 
 ---
 
@@ -254,5 +266,3 @@ cargo clean --profile dev
 
 - **Desktop module size**: `gui.rs` contains UI state, rendering, and worker
   dispatch. Keep behavior covered as those responsibilities are extracted.
-- **Provider configuration**: Cover rules and delay settings remain distributed
-  across the frontends. Preserve profile and API compatibility when consolidating them.

@@ -1,7 +1,9 @@
 use crate::connector;
 use crate::locale::{localized_format, set_language, text, Language};
 use crate::mangadex;
-use crate::provider::{decode_saved_series, Provider};
+use crate::provider::{
+    decode_saved_series, https_cover_url, DesktopDelays, Provider, MAX_REQUEST_DELAY_MS,
+};
 use crate::reader::{
     natural_cmp, FitMode, ProgressStore, ReaderState, ReadingDirection, ReadingMode,
 };
@@ -320,7 +322,7 @@ struct Preferences {
     request_delay_ms: Option<u64>,
     export_cbz: bool,
     download_directory: String,
-    connector_delays: Option<ConnectorDelays>,
+    connector_delays: Option<DesktopDelays>,
     bookmarks_file: String,
     #[serde(default)]
     series_directories: HashMap<String, String>,
@@ -402,9 +404,9 @@ impl Default for Preferences {
 }
 
 impl Preferences {
-    fn effective_connector_delays(&self) -> ConnectorDelays {
+    fn effective_connector_delays(&self) -> DesktopDelays {
         self.connector_delays
-            .or_else(|| self.request_delay_ms.map(ConnectorDelays::from_legacy))
+            .or_else(|| self.request_delay_ms.map(DesktopDelays::from_legacy))
             .unwrap_or_default()
     }
 }
@@ -418,58 +420,6 @@ fn resolve_series_output_directory(
         .and_then(|url| series_directories.get(url))
         .and_then(|raw| normalize_directory_input(raw))
         .unwrap_or_else(|| base.to_path_buf())
-}
-
-fn default_mangadex_page_ms() -> u64 {
-    500
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-struct ConnectorDelays {
-    weebcentral_ms: u64,
-    mangadex_ms: u64,
-    #[serde(default = "default_mangadex_page_ms")]
-    mangadex_page_ms: u64,
-    mangapill_ms: u64,
-    mangadot_ms: u64,
-    flamecomics_ms: u64,
-}
-
-impl Default for ConnectorDelays {
-    fn default() -> Self {
-        Self {
-            weebcentral_ms: Provider::WeebCentral.default_request_delay_ms(),
-            mangadex_ms: Provider::MangaDex.default_request_delay_ms(),
-            mangadex_page_ms: default_mangadex_page_ms(),
-            mangapill_ms: Provider::MangaPill.default_request_delay_ms(),
-            mangadot_ms: Provider::MangaDot.default_request_delay_ms(),
-            flamecomics_ms: Provider::FlameComics.default_request_delay_ms(),
-        }
-    }
-}
-
-impl ConnectorDelays {
-    fn for_provider(self, provider: Provider) -> u64 {
-        match provider {
-            Provider::WeebCentral => self.weebcentral_ms,
-            Provider::MangaDex => self.mangadex_ms.max(1600),
-            Provider::MangaPill => self.mangapill_ms.max(900),
-            Provider::MangaDot => self.mangadot_ms.max(900),
-            Provider::FlameComics => self.flamecomics_ms.max(900),
-        }
-    }
-
-    fn from_legacy(request_delay_ms: u64) -> Self {
-        Self {
-            weebcentral_ms: request_delay_ms,
-            mangadex_ms: request_delay_ms.max(1600),
-            mangadex_page_ms: default_mangadex_page_ms(),
-            mangapill_ms: request_delay_ms.max(900),
-            mangadot_ms: request_delay_ms.max(900),
-            flamecomics_ms: request_delay_ms.max(900),
-        }
-    }
 }
 
 pub fn launch() -> eframe::Result<()> {
@@ -628,7 +578,7 @@ struct App {
     last_scan_at: Option<SystemTime>,
     queue: Vec<DownloadEntry>,
     queue_open: bool,
-    delay: Arc<Mutex<ConnectorDelays>>,
+    delay: Arc<Mutex<DesktopDelays>>,
     cbz: Arc<AtomicBool>,
     output_dir: Arc<Mutex<PathBuf>>,
     series_directories: Arc<Mutex<HashMap<String, String>>>,
@@ -656,7 +606,7 @@ struct App {
     section: usize,
     status: String,
     busy: bool,
-    request_delays: ConnectorDelays,
+    request_delays: DesktopDelays,
     export_cbz: bool,
     export_pdf: bool,
     pdf: Arc<AtomicBool>,
@@ -1224,8 +1174,8 @@ impl App {
                 return;
             }
         }
-        if crate::flamecomics::homepage(trimmed) {
-            self.search_provider = Provider::FlameComics;
+        if let Some(provider) = Provider::from_homepage_query(trimmed) {
+            self.search_provider = provider;
         }
         let id = self.next_search_id;
         let job = match search_job(id, self.search_provider, &self.query) {
@@ -2348,42 +2298,47 @@ impl App {
         ));
         let mut delay_committed = false;
         let mut first_delay_slider_rect = egui::Rect::NOTHING;
-        for (index, (label, delay, minimum)) in [
-            (
-                text(
-                    "WeebCentral (entre chapitres)",
-                    "WeebCentral (between chapters)",
-                ),
-                &mut self.request_delays.weebcentral_ms,
-                0,
-            ),
-            ("MangaDex (API)", &mut self.request_delays.mangadex_ms, 1600),
-            (
-                text("MangaDex (pages @Home)", "MangaDex (@Home pages)"),
-                &mut self.request_delays.mangadex_page_ms,
-                0,
-            ),
-            ("MangaPill", &mut self.request_delays.mangapill_ms, 900),
-            ("MangaDot", &mut self.request_delays.mangadot_ms, 900),
-            ("FlameComics", &mut self.request_delays.flamecomics_ms, 900),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let mut render_delay = |ui: &mut egui::Ui, label: &str, delay: &mut u64, minimum, first| {
             ui.horizontal(|ui| {
                 ui.label(label);
                 let response = ui.add(
-                    egui::Slider::new(delay, minimum..=60_000)
+                    egui::Slider::new(delay, minimum..=MAX_REQUEST_DELAY_MS)
                         .suffix(" ms")
                         .step_by(250.0),
                 );
-                if index == 0 {
+                if first {
                     first_delay_slider_rect = response.rect;
                 }
                 if response.drag_stopped() || response.lost_focus() {
                     delay_committed = true;
                 }
             });
+        };
+        for (index, &provider) in Provider::ALL.iter().enumerate() {
+            let label = match provider {
+                Provider::WeebCentral => text(
+                    "WeebCentral (entre chapitres)",
+                    "WeebCentral (between chapters)",
+                ),
+                Provider::MangaDex => "MangaDex (API)",
+                _ => provider.label(),
+            };
+            render_delay(
+                ui,
+                label,
+                self.request_delays.for_provider_mut(provider),
+                provider.pacing().desktop_min_ms,
+                index == 0,
+            );
+            if provider == Provider::MangaDex {
+                render_delay(
+                    ui,
+                    text("MangaDex (pages @Home)", "MangaDex (@Home pages)"),
+                    &mut self.request_delays.mangadex_page_ms,
+                    0,
+                    false,
+                );
+            }
         }
         if delay_committed {
             self.sync_download_preferences_with_status();
@@ -7978,7 +7933,7 @@ fn series_cover_uri(series: &Series) -> Option<String> {
         ));
     }
     series.cover_url.as_deref().and_then(|raw| {
-        if raw.starts_with("https://") {
+        if https_cover_url(raw).is_some() {
             Some(raw.to_owned())
         } else if Path::new(raw).is_file() {
             Some(format!("file://{}", raw.replace('\\', "/")))
@@ -7992,7 +7947,7 @@ fn has_local_cover(series: &Series) -> bool {
     series
         .cover_url
         .as_deref()
-        .is_some_and(|raw| !raw.starts_with("https://") && Path::new(raw).is_file())
+        .is_some_and(|raw| Path::new(raw).is_file())
         || local_cover_path(series).is_file()
 }
 
@@ -8053,11 +8008,10 @@ fn parse_anilist_cover_url(bytes: &[u8], wanted_title: &str) -> Result<Option<St
         .unwrap_or_default();
     let pick_url = |m: &Media| -> Option<String> {
         let cover = m.cover_image.as_ref()?;
-        cover
-            .extra_large
-            .as_deref()
-            .or(cover.large.as_deref())
-            .filter(|url| url.starts_with("https://"))
+        [cover.extra_large.as_deref(), cover.large.as_deref()]
+            .into_iter()
+            .flatten()
+            .find(|url| https_cover_url(url).is_some())
             .map(str::to_owned)
     };
     let wanted = normalized_title(wanted_title);
@@ -8087,7 +8041,7 @@ async fn find_anilist_cover_url(
     if let Some(url) = series
         .cover_url
         .as_deref()
-        .filter(|url| url.starts_with("https://"))
+        .filter(|url| https_cover_url(url).is_some())
     {
         return Ok(Some(url.to_owned()));
     }
@@ -8859,6 +8813,30 @@ mod download_detection_tests {
         }
     }
 
+    #[tokio::test]
+    async fn fixture_provider_returns_a_desktop_search_result() {
+        let (tx, rx) = mpsc::channel();
+        let tx = NotifySender { tx, ctx: None };
+        run_job(
+            &Client::new(),
+            search_job(7, Provider::Fixture, "Sample").unwrap(),
+            &tx,
+            1_350,
+            500,
+            true,
+            PathBuf::new(),
+            "en",
+        )
+        .await
+        .unwrap();
+        let Message::Search(7, Ok(results)) = rx.try_recv().unwrap() else {
+            panic!("expected desktop search results");
+        };
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].provider, Provider::Fixture);
+        assert_eq!(results[0].title, "Sample Manga");
+    }
+
     #[test]
     fn empty_search_query_returns_a_visible_validation_message() {
         assert!(matches!(
@@ -8869,24 +8847,24 @@ mod download_detection_tests {
 
     #[test]
     fn connector_delays_are_independent_and_keep_the_mangadex_minimum() {
-        let delays = ConnectorDelays {
+        let delays = DesktopDelays {
             weebcentral_ms: 2200,
             mangadex_ms: 900,
             mangapill_ms: 3500,
-            ..ConnectorDelays::default()
+            ..DesktopDelays::default()
         };
         assert_eq!(delays.for_provider(Provider::WeebCentral), 2200);
         assert_eq!(delays.for_provider(Provider::MangaDex), 1600);
         assert_eq!(delays.for_provider(Provider::MangaPill), 3500);
         assert_eq!(delays.for_provider(Provider::MangaDot), 1200);
         assert_eq!(
-            ConnectorDelays::default().for_provider(Provider::WeebCentral),
+            DesktopDelays::default().for_provider(Provider::WeebCentral),
             2500
         );
         assert_eq!(
-            ConnectorDelays {
+            DesktopDelays {
                 weebcentral_ms: 0,
-                ..ConnectorDelays::default()
+                ..DesktopDelays::default()
             }
             .for_provider(Provider::WeebCentral),
             0
@@ -8910,23 +8888,20 @@ mod download_detection_tests {
     fn desktop_preferences_use_defaults_then_legacy_then_connector_delays() {
         assert_eq!(
             Preferences::default().effective_connector_delays(),
-            ConnectorDelays::default()
+            DesktopDelays::default()
         );
         let empty: Preferences = serde_json::from_str("{}").unwrap();
-        assert_eq!(
-            empty.effective_connector_delays(),
-            ConnectorDelays::default()
-        );
+        assert_eq!(empty.effective_connector_delays(), DesktopDelays::default());
         let explicit: Preferences = serde_json::from_str(
             r#"{"request_delay_ms":2400,"connector_delays":{"weebcentral_ms":0,"mangadex_page_ms":750}}"#,
         )
         .unwrap();
         assert_eq!(
             explicit.effective_connector_delays(),
-            ConnectorDelays {
+            DesktopDelays {
                 weebcentral_ms: 0,
                 mangadex_page_ms: 750,
-                ..ConnectorDelays::default()
+                ..DesktopDelays::default()
             }
         );
     }
@@ -10382,7 +10357,7 @@ mod download_detection_tests {
         app.setup_completed = true;
         app.export_cbz = true;
         app.cbz.store(true, Ordering::Relaxed);
-        app.request_delays = ConnectorDelays::default();
+        app.request_delays = DesktopDelays::default();
         *app.delay.lock().unwrap() = app.request_delays;
 
         let ctx = egui::Context::default();
@@ -10465,7 +10440,7 @@ mod download_detection_tests {
         );
         assert_ne!(
             app.request_delays.weebcentral_ms,
-            ConnectorDelays::default().weebcentral_ms
+            DesktopDelays::default().weebcentral_ms
         );
         assert_eq!(*app.delay.lock().unwrap(), app.request_delays);
         let saved = load_preferences_from(&app.preferences_path);

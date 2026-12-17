@@ -1,7 +1,7 @@
 //! Chapter listing shared by all frontends. The caller controls request pacing.
 use crate::{connector, mangadex, mangadot, mangapill, provider::Provider};
 use anyhow::Result;
-use reqwest::{header, Client, RequestBuilder, Url};
+use reqwest::{Client, RequestBuilder, Url};
 use std::future::Future;
 
 #[derive(Clone, Debug)]
@@ -96,45 +96,16 @@ impl SeriesRef {
         translated_language: Option<&str>,
         read_html: impl FnOnce(RequestBuilder) -> F,
     ) -> Result<Vec<RemoteChapter>> {
-        Ok(match self.provider {
-            Provider::WeebCentral => {
-                let list = self
-                    .url
-                    .join(&format!("/series/{}/full-chapter-list", self.id))?;
-                let request = client
-                    .get(list.clone())
-                    .header(header::REFERER, self.url.as_str())
-                    .header("hx-request", "true")
-                    .header("hx-current-url", self.url.as_str());
-                let body = read_html(request).await?;
-                connector::parse_chapters(&body, &list)?
-                    .into_iter()
-                    .map(Into::into)
-                    .collect()
-            }
-            Provider::MangaDex => mangadex::list_chapters(client, &self.id, translated_language)
-                .await?
-                .into_iter()
-                .map(RemoteChapter::try_from)
-                .collect::<Result<_>>()?,
-            Provider::MangaPill => mangapill::list_chapters(client, self.url.as_str())
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            Provider::FlameComics => crate::flamecomics::list_chapters(client, &self.url).await?,
-            Provider::MangaDot => mangadot::list_chapters(client, self.url.as_str())
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-        })
+        self.provider
+            .list_chapters(client, &self.url, &self.id, translated_language, read_html)
+            .await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reqwest::header;
 
     #[tokio::test]
     async fn listing_keeps_order_ids_dates_and_request_headers() {

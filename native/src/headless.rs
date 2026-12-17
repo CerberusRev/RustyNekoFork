@@ -4,6 +4,7 @@
 //! `headless::serve("127.0.0.1:8765".parse()?).await` from a Tokio runtime.
 
 use crate::provider::{decode_saved_series, Provider};
+use crate::provider::{HeadlessDelays, MAX_REQUEST_DELAY_MS};
 use crate::{chapters::RemoteChapter, connector};
 use anyhow::{bail, Context, Result};
 use axum::{
@@ -61,27 +62,19 @@ struct RuntimeSettings {
     mangadex_language: String,
     naming_template: String,
     log_enabled: bool,
-    weebcentral_delay_ms: u64,
-    mangadex_delay_ms: u64,
-    mangapill_delay_ms: u64,
-    mangadot_delay_ms: u64,
-    flamecomics_delay_ms: u64,
+    #[serde(flatten)]
+    delays: HeadlessDelays,
 }
 
 impl Default for RuntimeSettings {
     fn default() -> Self {
-        let delays = ConnectorDelays::default();
         Self {
             auto_download: false,
             export_cbz: true,
             mangadex_language: "en".to_owned(),
             naming_template: "{series}/{chapter}".to_owned(),
             log_enabled: false,
-            weebcentral_delay_ms: delays.for_provider(Provider::WeebCentral),
-            mangadex_delay_ms: delays.for_provider(Provider::MangaDex),
-            mangapill_delay_ms: delays.for_provider(Provider::MangaPill),
-            mangadot_delay_ms: delays.for_provider(Provider::MangaDot),
-            flamecomics_delay_ms: delays.for_provider(Provider::FlameComics),
+            delays: HeadlessDelays::default(),
         }
     }
 }
@@ -106,11 +99,7 @@ impl RuntimeSettings {
                 .unwrap_or_else(|| "all".to_owned()),
             naming_template,
             log_enabled: config.log_enabled,
-            weebcentral_delay_ms: config.connector_delays.for_provider(Provider::WeebCentral),
-            mangadex_delay_ms: config.connector_delays.for_provider(Provider::MangaDex),
-            mangapill_delay_ms: config.connector_delays.for_provider(Provider::MangaPill),
-            mangadot_delay_ms: config.connector_delays.for_provider(Provider::MangaDot),
-            flamecomics_delay_ms: config.connector_delays.for_provider(Provider::FlameComics),
+            delays: config.connector_delays,
         }
     }
 
@@ -126,22 +115,12 @@ impl RuntimeSettings {
         if self.naming_template.contains("..") {
             bail!("naming template cannot contain '..'");
         }
-        self.weebcentral_delay_ms = self.weebcentral_delay_ms.clamp(900, 60_000);
-        self.mangadex_delay_ms = self.mangadex_delay_ms.clamp(1_600, 60_000);
-        self.mangapill_delay_ms = self.mangapill_delay_ms.clamp(900, 60_000);
-        self.mangadot_delay_ms = self.mangadot_delay_ms.clamp(900, 60_000);
-        self.flamecomics_delay_ms = self.flamecomics_delay_ms.clamp(900, 60_000);
+        self.delays.normalize();
         Ok(self)
     }
 
     fn delay_for(&self, provider: Provider) -> u64 {
-        match provider {
-            Provider::WeebCentral => self.weebcentral_delay_ms.max(900),
-            Provider::MangaDex => self.mangadex_delay_ms.max(1_600),
-            Provider::MangaPill => self.mangapill_delay_ms.max(900),
-            Provider::MangaDot => self.mangadot_delay_ms.max(900),
-            Provider::FlameComics => self.flamecomics_delay_ms.max(900),
-        }
+        self.delays.for_provider(provider)
     }
 
     fn apply_side_effects(&self, staging_dir: &Path) {
@@ -486,61 +465,6 @@ async fn persist_download_history(state: &AppState, snapshot: Vec<DownloadHistor
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct ConnectorDelays {
-    pub weebcentral_ms: u64,
-    pub mangadex_ms: u64,
-    pub mangapill_ms: u64,
-    pub mangadot_ms: u64,
-    pub flamecomics_ms: u64,
-}
-
-impl Default for ConnectorDelays {
-    fn default() -> Self {
-        // Same defaults as the desktop ConnectorDelays.
-        Self {
-            weebcentral_ms: Provider::WeebCentral.default_request_delay_ms(),
-            mangadex_ms: Provider::MangaDex.default_request_delay_ms(),
-            mangapill_ms: Provider::MangaPill.default_request_delay_ms(),
-            mangadot_ms: Provider::MangaDot.default_request_delay_ms(),
-            flamecomics_ms: Provider::FlameComics.default_request_delay_ms(),
-        }
-    }
-}
-
-impl ConnectorDelays {
-    /// Per-connector overrides. `RUSTYNEKO_REQUEST_DELAY_MS` keeps its legacy
-    /// meaning (one base delay for every connector); the dedicated variables
-    /// take precedence.
-    fn from_env() -> Self {
-        let defaults = Self::default();
-        let legacy = env_u64_opt("RUSTYNEKO_REQUEST_DELAY_MS");
-        let base = |fallback: u64| legacy.unwrap_or(fallback);
-        Self {
-            weebcentral_ms: env_u64_opt("RUSTYNEKO_WEEBCENTRAL_DELAY_MS")
-                .unwrap_or_else(|| base(defaults.weebcentral_ms)),
-            mangadex_ms: env_u64_opt("RUSTYNEKO_MANGADEX_DELAY_MS")
-                .unwrap_or_else(|| base(defaults.mangadex_ms)),
-            mangapill_ms: env_u64_opt("RUSTYNEKO_MANGAPILL_DELAY_MS")
-                .unwrap_or_else(|| base(defaults.mangapill_ms)),
-            mangadot_ms: env_u64_opt("RUSTYNEKO_MANGADOT_DELAY_MS")
-                .unwrap_or_else(|| base(defaults.mangadot_ms)),
-            flamecomics_ms: env_u64_opt("RUSTYNEKO_FLAMECOMICS_DELAY_MS")
-                .unwrap_or_else(|| base(defaults.flamecomics_ms)),
-        }
-    }
-
-    fn for_provider(self, provider: Provider) -> u64 {
-        match provider {
-            Provider::WeebCentral => self.weebcentral_ms.max(900),
-            Provider::MangaDex => self.mangadex_ms.max(1_600),
-            Provider::MangaPill => self.mangapill_ms.max(900),
-            Provider::MangaDot => self.mangadot_ms.max(900),
-            Provider::FlameComics => self.flamecomics_ms.max(900),
-        }
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct HeadlessConfig {
     /// Polling interval. Zero disables the background scheduler.
@@ -554,7 +478,7 @@ pub struct HeadlessConfig {
     pub export_cbz: bool,
     pub request_delay: Duration,
     /// Per-connector pacing; defaults mirror the desktop preferences.
-    pub connector_delays: ConnectorDelays,
+    pub connector_delays: HeadlessDelays,
     pub mangadex_language: Option<String>,
     pub log_enabled: bool,
     /// Optional shared secret required by the dashboard and JSON API.
@@ -600,7 +524,7 @@ impl HeadlessConfig {
                 .unwrap_or_else(|| default_staging_dir(&download_dir)),
             export_cbz: env_bool("RUSTYNEKO_EXPORT_CBZ", true),
             request_delay: Duration::from_millis(delay_ms),
-            connector_delays: ConnectorDelays::from_env(),
+            connector_delays: HeadlessDelays::from_env(env_u64_opt),
             mangadex_language,
             log_enabled: env_bool("RUSTYNEKO_LOG_ENABLED", false),
             auth_token: read_auth_token()?,
@@ -1419,9 +1343,22 @@ fn rendered_index() -> &'static str {
     PAGE.get_or_init(|| {
         let options = Provider::ALL
             .iter()
-            .map(|p| format!(r#"<option value="{}">{}</option>"#, p.id(), p.label()))
+            .map(|p| {
+                let homepage = p.homepage_search_url()
+                    .map(|url| format!(r#" data-homepage="{url}""#))
+                    .unwrap_or_default();
+                format!(r#"<option value="{}"{homepage}>{}</option>"#, p.id(), p.label())
+            })
             .collect::<String>();
+        let delay_fields = Provider::ALL.iter().map(|p| {
+            let id = p.id();
+            let key = p.headless_delay_key();
+            let min = p.pacing().headless_min_ms;
+            let label = p.label();
+            format!(r#"<div class="settings-field"><label for="delay-{id}" data-provider-label="{label}">Délai {label} (ms)</label><input id="delay-{id}" class="input" type="number" min="{min}" max="{MAX_REQUEST_DELAY_MS}" step="100" data-provider="{id}" data-setting="{key}" required></div>"#)
+        }).collect::<String>();
         HTML.replace("__PROVIDER_OPTIONS__", &options)
+            .replace("__PROVIDER_DELAY_FIELDS__", &delay_fields)
             .replace("__RUSTYNEKO_VERSION__", env!("CARGO_PKG_VERSION"))
             .replace(
                 "__RUSTYNEKO_BUILD_DATE__",
@@ -1545,9 +1482,7 @@ impl From<Bookmark> for BookmarkResponse {
         bookmark.cover_url = bookmark
             .cover_url
             .as_deref()
-            .filter(|url| {
-                provider != Provider::MangaDex && validated_cover_url(provider, url).is_some()
-            })
+            .filter(|url| provider.proxy_cover_url(url).is_some())
             .and(series_id.as_ref())
             .map(|id| format!("/api/covers/{provider}/{id}"));
         Self {
@@ -1589,7 +1524,7 @@ async fn get_cover(
         let Some(raw_url) = bookmark.cover_url.as_deref() else {
             return (StatusCode::NOT_FOUND, "cover not found").into_response();
         };
-        let Some(url) = validated_cover_url(provider, raw_url) else {
+        let Some(url) = provider.proxy_cover_url(raw_url) else {
             return (StatusCode::NOT_FOUND, "cover not found").into_response();
         };
         (
@@ -1735,31 +1670,6 @@ fn etag_matches(header_value: &str, etag: &str) -> bool {
     })
 }
 
-fn validated_cover_url(provider: Provider, raw: &str) -> Option<Url> {
-    let cover = Url::parse(raw).ok()?;
-    if cover.scheme() != "https" || !cover.username().is_empty() || cover.password().is_some() {
-        return None;
-    }
-    let allowed_host = match provider {
-        Provider::WeebCentral => matches!(
-            cover.host_str(),
-            Some("temp.compsci88.com" | "weebcentral.com")
-        ),
-        Provider::MangaPill => matches!(
-            cover.host_str(),
-            Some("cdn.readdetectiveconan.com" | "mangapill.com")
-        ),
-        Provider::MangaDex => false,
-        Provider::MangaDot => matches!(cover.host_str(), Some("mangadot.net" | "mangadot.to")),
-        Provider::FlameComics => {
-            cover.host_str() == Some("cdn.flamecomics.xyz")
-                && cover.port().is_none()
-                && cover.path().starts_with("/uploads/images/series/")
-        }
-    };
-    allowed_host.then_some(cover)
-}
-
 fn cover_cache_path(
     storage_path: &std::path::Path,
     provider: Provider,
@@ -1893,12 +1803,9 @@ fn web_search_results(
                 title: hit.title,
                 url: hit.url,
                 provider,
-                // Never send MangaDex artwork to the dashboard.
-                cover_url: if provider == Provider::MangaDex {
-                    None
-                } else {
-                    hit.cover_url
-                },
+                cover_url: hit
+                    .cover_url
+                    .filter(|url| provider.search_cover_url(url).is_some()),
                 bookmarked: known_ids.contains(&id),
             })
         })
@@ -2055,7 +1962,7 @@ async fn add_bookmark(
     }
     let cover_url = input
         .cover_url
-        .filter(|raw| validated_cover_url(input.provider, raw).is_some());
+        .filter(|raw| input.provider.proxy_cover_url(raw).is_some());
     if !is_selectable_destination(&state, input.destination.as_deref()).await {
         return json_error(StatusCode::BAD_REQUEST, "Destination indisponible.");
     }
@@ -2196,7 +2103,7 @@ async fn import_rustyneko_bookmarks(
         bookmark.cover_url = bookmark
             .cover_url
             .take()
-            .filter(|url| validated_cover_url(bookmark.provider, url).is_some());
+            .filter(|url| bookmark.provider.proxy_cover_url(url).is_some());
         if !is_selectable_destination(&state, bookmark.destination.as_deref()).await {
             bookmark.destination = None;
         }
@@ -3227,10 +3134,10 @@ async fn download_chapter_inner(
         let _ = tokio::fs::remove_file(chapter_dir.join(".complete")).await;
     }
     tokio::fs::write(chapter_dir.join(".in-progress"), b"downloading").await?;
-    // These two sources snapshot the delay per chapter. The others read live settings.
-    let fixed_delay = match provider {
-        Provider::MangaPill | Provider::MangaDot => Some(provider_delay(state, provider).await),
-        _ => None,
+    let fixed_delay = if provider.pacing().fixed_headless_page_delay {
+        Some(provider_delay(state, provider).await)
+    } else {
+        None
     };
     let mut total_bytes: u64 = 0;
     for (index, page_url) in page_urls.iter().enumerate() {
@@ -3718,28 +3625,7 @@ mod library_reader_tests {
     use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
 
     #[test]
-    fn cover_cache_is_provider_scoped_and_rejects_untrusted_urls() {
-        assert!(validated_cover_url(
-            Provider::WeebCentral,
-            "https://temp.compsci88.com/covers/example.jpg"
-        )
-        .is_some());
-        assert!(validated_cover_url(
-            Provider::WeebCentral,
-            "https://example.org/covers/example.jpg"
-        )
-        .is_none());
-        assert!(validated_cover_url(
-            Provider::WeebCentral,
-            "http://temp.compsci88.com/covers/example.jpg"
-        )
-        .is_none());
-        assert!(validated_cover_url(
-            Provider::MangaDex,
-            "https://temp.compsci88.com/covers/example.jpg"
-        )
-        .is_none());
-
+    fn cover_cache_path_is_provider_scoped() {
         let url = "https://temp.compsci88.com/covers/example.jpg";
         let path = cover_cache_path(
             std::path::Path::new("/data/bookmarks.json"),
@@ -3807,13 +3693,15 @@ mod library_reader_tests {
         let page = rendered_index();
         assert!(!page.contains("__PROVIDER_OPTIONS__"));
         for provider in Provider::ALL {
-            let option = format!(
-                r#"<option value="{}">{}</option>"#,
-                provider.id(),
-                provider.label()
-            );
+            let option = format!(r#"<option value="{}""#, provider.id());
             assert_eq!(page.matches(&option).count(), 1);
+            assert!(page.contains(&format!(
+                r#"data-setting="{}""#,
+                provider.headless_delay_key()
+            )));
         }
+        assert!(page.contains(r#"data-homepage="https://flamecomics.xyz/""#));
+        assert!(!page.contains("__PROVIDER_DELAY_FIELDS__"));
         assert!(page.contains("RustyNeko v"));
         assert!(page.contains(env!("CARGO_PKG_VERSION")));
         assert!(!page.contains("__RUSTYNEKO_VERSION__"));
@@ -3823,24 +3711,36 @@ mod library_reader_tests {
     #[test]
     fn web_search_validates_source_and_normalizes_bookmark_ids() {
         let id = "abcdef12-3456-7890-abcd-1234567890ab";
-        let hit = |url| crate::search::SearchHit {
+        let hit = |url, cover: &str| crate::search::SearchHit {
             title: "Example".into(),
             url,
-            cover_url: Some("https://example.org/cover.jpg".into()),
+            cover_url: Some(cover.into()),
         };
         let hits = vec![
-            hit(format!("https://mangadex.org/title/{}", id.to_uppercase())),
-            hit("https://mangapill.com/manga/123".into()),
+            hit(
+                format!("https://mangadex.org/title/{}", id.to_uppercase()),
+                "https://uploads.mangadex.org/covers/example.jpg",
+            ),
+            hit(
+                "https://mangapill.com/manga/123".into(),
+                "https://mangapill.com/cover.jpg",
+            ),
         ];
         let results = web_search_results(Provider::MangaDex, hits, &[id.to_owned()].into());
         assert_eq!(results.len(), 1);
         assert!(results[0].bookmarked);
         assert!(results[0].cover_url.is_none());
         for provider in [Provider::MangaDot, Provider::MangaPill] {
-            let hits = vec![hit(format!("{}manga/123/title", provider.base_url()))];
+            let url = format!("{}manga/123/title", provider.base_url());
+            let allowed = format!("{}cover.jpg", provider.base_url());
+            let hits = vec![
+                hit(url.clone(), &allowed),
+                hit(url, "http://example.org/cover.jpg"),
+            ];
             let results = web_search_results(provider, hits, &["123".to_owned()].into());
             assert!(results[0].bookmarked);
             assert!(results[0].cover_url.is_some());
+            assert!(results[1].cover_url.is_none());
         }
     }
 
@@ -3855,7 +3755,7 @@ mod library_reader_tests {
     async fn provider_delays_match_the_desktop_defaults() {
         let mut state = super::auth_tests::test_state(None);
         state.config.request_delay = Duration::ZERO;
-        state.config.connector_delays = ConnectorDelays::default();
+        state.config.connector_delays = HeadlessDelays::default();
         *state.settings.lock().await = RuntimeSettings::from_config(&state.config);
         assert_eq!(
             provider_delay(&state, Provider::WeebCentral).await,
@@ -4012,7 +3912,7 @@ mod auth_tests {
                 staging_dir: PathBuf::new(),
                 export_cbz: true,
                 request_delay: Duration::from_millis(900),
-                connector_delays: ConnectorDelays::default(),
+                connector_delays: HeadlessDelays::default(),
                 mangadex_language: Some("en".to_owned()),
                 log_enabled: false,
                 auth_token: auth_token.map(str::to_owned),
@@ -4039,6 +3939,30 @@ mod auth_tests {
 
     async fn status(app: Router, request: Request<Body>) -> StatusCode {
         app.oneshot(request).await.unwrap().status()
+    }
+
+    #[tokio::test]
+    async fn fixture_provider_returns_a_search_api_result() {
+        let response = router(None)
+            .oneshot(
+                Request::get("/api/search?q=Sample&provider=fixture")
+                    .header("host", "127.0.0.1")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 2_048)
+            .await
+            .unwrap();
+        let results: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(results[0]["title"], "Sample Manga");
+        assert_eq!(
+            results[0]["cover_url"],
+            "https://fixture.example/cover.webp"
+        );
+        assert_eq!(results[0]["provider"], "fixture");
     }
 
     #[tokio::test]
@@ -5376,10 +5300,14 @@ mod auth_tests {
         assert_eq!(saved.mangadex_language, "fr");
         assert_eq!(saved.naming_template, "{series}/Vol/{chapter}");
         assert!(saved.log_enabled);
-        assert_eq!(saved.weebcentral_delay_ms, 900);
-        assert_eq!(saved.mangadex_delay_ms, 1600);
-        assert_eq!(saved.mangapill_delay_ms, 1100);
-        assert_eq!(saved.mangadot_delay_ms, 1200);
+        let fields: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(fields["weebcentral_delay_ms"], 900);
+        assert_eq!(fields["mangadex_delay_ms"], 1600);
+        assert_eq!(fields["mangapill_delay_ms"], 1100);
+        assert_eq!(fields["mangadot_delay_ms"], 1200);
+        assert_eq!(fields["flamecomics_delay_ms"], 1500);
+        assert!(fields.get("delays").is_none());
+        assert!(fields.get("fixture_delay_ms").is_none());
         let persisted: RuntimeSettings = read_json(&directory.path().join("settings.json"))
             .unwrap()
             .unwrap();

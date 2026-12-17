@@ -1,7 +1,6 @@
 //! Shared provider search. Callers own pacing, output and bookmark state.
-use crate::{connector, mangadex, mangadot, mangapill, provider::Provider};
-use anyhow::Result;
-use reqwest::{header, Client, Url};
+use crate::mangadex;
+use reqwest::Url;
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct SearchHit {
@@ -21,7 +20,7 @@ impl From<mangadex::MangaResult> for SearchHit {
 }
 
 impl SearchHit {
-    fn from_urls(title: String, url: Url, cover: Option<Url>) -> Self {
+    pub fn from_urls(title: String, url: Url, cover: Option<Url>) -> Self {
         Self {
             title,
             url: url.into(),
@@ -40,86 +39,14 @@ pub enum SearchMode {
     },
 }
 
-impl Provider {
-    pub async fn search(
-        self,
-        client: &Client,
-        query: &str,
-        limit: usize,
-        mode: SearchMode,
-    ) -> Result<Vec<SearchHit>> {
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
-        Ok(match self {
-            Self::WeebCentral => {
-                let url = weebcentral_url(query, limit)?;
-                let request = client
-                    .get(url.clone())
-                    .header("hx-request", "true")
-                    .header("hx-current-url", "https://weebcentral.com/search");
-                let response = match mode {
-                    SearchMode::Standard => request
-                        .header(header::REFERER, self.base_url())
-                        .send()
-                        .await?
-                        .error_for_status()?,
-                    #[cfg(feature = "gui")]
-                    SearchMode::Interactive { send_error, check } => {
-                        let response = request
-                            .header(header::REFERER, "https://weebcentral.com/search")
-                            .send()
-                            .await
-                            .map_err(|e| anyhow::Error::msg(send_error(e)))?;
-                        check(response).map_err(anyhow::Error::msg)?
-                    }
-                };
-                weebcentral_hits(&response.text().await?, &url, limit)?
-            }
-            Self::MangaDex => mangadex::search(client, query, limit)
-                .await?
-                .into_iter()
-                .map(Into::into)
-                .collect(),
-            Self::MangaPill => mangapill::search(client, query, limit)
-                .await?
-                .into_iter()
-                .map(|m| SearchHit::from_urls(m.title, m.url, m.cover_url))
-                .collect(),
-            Self::FlameComics => crate::flamecomics::search(client, query, limit).await?,
-            Self::MangaDot => mangadot::search(client, query, limit)
-                .await?
-                .into_iter()
-                .map(|m| SearchHit::from_urls(m.title, m.url, m.cover_url))
-                .collect(),
-        })
-    }
-}
-
-pub fn weebcentral_url(query: &str, limit: usize) -> Result<Url> {
-    Ok(Url::parse_with_params(
-        "https://weebcentral.com/search/data",
-        &[
-            ("text", query),
-            ("sort", "Best Match"),
-            ("order", "Ascending"),
-            ("official", "Any"),
-            ("display_mode", "Full Display"),
-            ("limit", &limit.to_string()),
-            ("offset", "0"),
-        ],
-    )?)
-}
-
-fn weebcentral_hits(body: &str, url: &Url, limit: usize) -> Result<Vec<SearchHit>> {
-    let mut hits = connector::parse_search_results(body, url)?;
-    hits.truncate(limit);
-    Ok(hits)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        connector::{weebcentral_hits, weebcentral_url},
+        provider::Provider,
+    };
+    use reqwest::Client;
 
     #[tokio::test]
     async fn zero_limit_short_circuits_all_sources() {

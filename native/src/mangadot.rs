@@ -4,10 +4,72 @@
 //! This module only returns manga, chapter and image URLs; callers pace
 //! requests and download bytes.
 
+use crate::{
+    chapters::RemoteChapter,
+    search::{SearchHit, SearchMode},
+};
 use anyhow::{bail, ensure, Context, Result};
-use reqwest::{header, Client, Url};
+use reqwest::{header, Client, RequestBuilder, Url};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::future::Future;
+
+pub struct MangaDot;
+
+impl crate::provider::Source for MangaDot {
+    fn series_id(url: &Url) -> Option<String> {
+        manga_dot_path_id(url, &["manga"])
+    }
+
+    fn chapter_id(url: &Url) -> Option<String> {
+        manga_dot_path_id(url, &["chapter", "volume"])
+    }
+
+    async fn search(
+        client: &Client,
+        query: &str,
+        limit: usize,
+        _mode: SearchMode,
+    ) -> Result<Vec<SearchHit>> {
+        Ok(search(client, query, limit)
+            .await?
+            .into_iter()
+            .map(|m| SearchHit::from_urls(m.title, m.url, m.cover_url))
+            .collect())
+    }
+
+    async fn chapters<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _language: Option<&str>,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<RemoteChapter>> {
+        Ok(list_chapters(client, url.as_str())
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    async fn pages<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<Url>> {
+        page_urls(client, url.as_str()).await
+    }
+}
+
+fn manga_dot_path_id(url: &Url, resources: &[&str]) -> Option<String> {
+    let mut segments = url.path_segments()?.filter(|segment| !segment.is_empty());
+    if !SITE_HOSTS.contains(&url.host_str()?) || !resources.contains(&segments.next()?) {
+        return None;
+    }
+    let id = segments.next()?;
+    (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then(|| id.to_owned())
+}
 
 const BASE: &str = "https://mangadot.net";
 const SITE_HOSTS: &[&str] = &["mangadot.net", "mangadot.to"];

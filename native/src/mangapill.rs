@@ -4,14 +4,79 @@
 //! Chainsaw Man E2E fixture. This module returns typed results and page URLs;
 //! callers remain responsible for request pacing and downloading page bytes.
 
+use crate::{
+    chapters::RemoteChapter,
+    search::{SearchHit, SearchMode},
+};
 use anyhow::{bail, ensure, Context, Result};
-use reqwest::{header, Client, Url};
+use reqwest::{header, Client, RequestBuilder, Url};
 use scraper::{Html, Selector};
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::OnceLock;
 
 fn cached_selector(slot: &'static OnceLock<Selector>, pattern: &str) -> &'static Selector {
     slot.get_or_init(|| Selector::parse(pattern).expect("static CSS selector"))
+}
+
+pub struct MangaPill;
+
+impl crate::provider::Source for MangaPill {
+    fn series_id(url: &Url) -> Option<String> {
+        let mut segments = url.path_segments()?.filter(|segment| !segment.is_empty());
+        if url.host_str() != Some(SITE_HOST) || segments.next()? != "manga" {
+            return None;
+        }
+        let id = segments.next()?;
+        (!id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())).then(|| id.to_owned())
+    }
+
+    fn chapter_id(url: &Url) -> Option<String> {
+        let mut segments = url.path_segments()?.filter(|segment| !segment.is_empty());
+        if url.host_str() != Some(SITE_HOST) || segments.next()? != "chapters" {
+            return None;
+        }
+        let id = segments.next()?;
+        (id.bytes().any(|byte| byte.is_ascii_digit())
+            && id.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'))
+        .then(|| id.to_owned())
+    }
+
+    async fn search(
+        client: &Client,
+        query: &str,
+        limit: usize,
+        _mode: SearchMode,
+    ) -> Result<Vec<SearchHit>> {
+        Ok(search(client, query, limit)
+            .await?
+            .into_iter()
+            .map(|m| SearchHit::from_urls(m.title, m.url, m.cover_url))
+            .collect())
+    }
+
+    async fn chapters<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _language: Option<&str>,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<RemoteChapter>> {
+        Ok(list_chapters(client, url.as_str())
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    async fn pages<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<Url>> {
+        page_urls(client, url.as_str()).await
+    }
 }
 
 const BASE: &str = "https://mangapill.com";
