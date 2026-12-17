@@ -4,7 +4,7 @@
 //! `headless::serve("127.0.0.1:8765".parse()?).await` from a Tokio runtime.
 
 use crate::provider::{decode_saved_series, Provider};
-use crate::{connector, mangadex, mangadot};
+use crate::{chapters::RemoteChapter, connector, mangadex, mangadot};
 use anyhow::{bail, Context, Result};
 use axum::{
     body::Bytes,
@@ -128,15 +128,6 @@ impl RuntimeSettings {
         self.mangapill_delay_ms = self.mangapill_delay_ms.clamp(900, 60_000);
         self.mangadot_delay_ms = self.mangadot_delay_ms.clamp(900, 60_000);
         Ok(self)
-    }
-
-    fn mangadex_language_opt(&self) -> Option<&str> {
-        let trimmed = self.mangadex_language.trim();
-        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("all") {
-            None
-        } else {
-            Some(trimmed)
-        }
     }
 
     fn delay_for(&self, provider: Provider) -> u64 {
@@ -932,15 +923,6 @@ struct SearchResult {
     provider: Provider,
     cover_url: Option<String>,
     bookmarked: bool,
-}
-
-#[derive(Clone)]
-struct RemoteChapter {
-    id: String,
-    title: String,
-    url: Option<Url>,
-    mangadex: Option<mangadex::Chapter>,
-    published_at: Option<String>,
 }
 
 /// Start the web UI and scheduled manga checks using explicit container config.
@@ -2581,16 +2563,18 @@ async fn perform_check(
         if index > 0 {
             tokio::time::sleep(provider_delay(state, bookmark.provider).await).await;
         }
-        let series_id = match provider_series_id(bookmark.provider, &bookmark.url) {
-            Ok(id) => id,
-            Err(error) => {
-                report.errors.push(format!("{}: {error}", bookmark.title));
-                set_activity(state, &bookmark.title, "", "error", error.to_string()).await;
-                bump_check_progress(state, index + 1, 0).await;
-                continue;
-            }
+        let series = Url::parse(&bookmark.url)
+            .ok()
+            .and_then(|url| bookmark.provider.series(url));
+        let Some(series) = series else {
+            let error = "invalid series identifier";
+            report.errors.push(format!("{}: {error}", bookmark.title));
+            set_activity(state, &bookmark.title, "", "error", error.to_owned()).await;
+            bump_check_progress(state, index + 1, 0).await;
+            continue;
         };
-        let chapters = match load_remote_chapters(state, bookmark, &series_id).await {
+        let series_id = &series.id;
+        let chapters = match load_remote_chapters(state, &series).await {
             Ok(chapters) if !chapters.is_empty() => chapters,
             Ok(_) => {
                 report
@@ -2923,89 +2907,18 @@ fn record_check_outcome(
 
 async fn load_remote_chapters(
     state: &AppState,
-    bookmark: &Bookmark,
-    series_id: &str,
+    series: &crate::chapters::SeriesRef,
 ) -> Result<Vec<RemoteChapter>> {
-    // Only the chapter listing shares the global request gate. Chapter page
-    // downloads pace themselves and must not block searches or cover fetches
-    // for the whole duration of a check.
+    // Release the request gate before downloading any chapter pages.
     let _gate = state.request_gate.lock().await;
-    match bookmark.provider {
-        Provider::WeebCentral => {
-            let series_url = Url::parse(&bookmark.url)?;
-            let list_url = series_url.join(&format!("/series/{series_id}/full-chapter-list"))?;
-            let response = state
-                .client
-                .get(list_url.clone())
-                .header(header::REFERER, bookmark.url.as_str())
-                .header("hx-request", "true")
-                .header("hx-current-url", bookmark.url.as_str())
-                .send()
-                .await?
-                .error_for_status()?;
-            let body = response.text().await?;
-            connector::parse_chapters(&body, &list_url).map(|chapters| {
-                chapters
-                    .into_iter()
-                    .map(|chapter| RemoteChapter {
-                        id: chapter.id,
-                        title: chapter.title,
-                        url: Some(chapter.url),
-                        mangadex: None,
-                        published_at: chapter.published_at,
-                    })
-                    .collect()
-            })
-        }
-        Provider::MangaDex => {
-            let mangadex_language = {
-                let settings = state.settings.lock().await;
-                settings.mangadex_language_opt().map(str::to_owned)
-            };
-            let chapters =
-                mangadex::list_chapters(&state.client, series_id, mangadex_language.as_deref())
-                    .await?;
-            Ok(chapters
-                .into_iter()
-                .map(|chapter| {
-                    let published_at = chapter.published_at.clone();
-                    RemoteChapter {
-                        id: chapter.id.clone(),
-                        title: chapter.display_title(),
-                        url: None,
-                        mangadex: Some(chapter),
-                        published_at,
-                    }
-                })
-                .collect())
-        }
-        Provider::MangaPill => {
-            let chapters = crate::mangapill::list_chapters(&state.client, &bookmark.url).await?;
-            Ok(chapters
-                .into_iter()
-                .map(|chapter| RemoteChapter {
-                    id: chapter.id,
-                    title: chapter.title,
-                    url: Some(chapter.url),
-                    mangadex: None,
-                    published_at: None,
-                })
-                .collect())
-        }
-        Provider::MangaDot => {
-            let chapters = mangadot::list_chapters(&state.client, &bookmark.url).await?;
-            Ok(chapters
-                .into_iter()
-                .map(|chapter| RemoteChapter {
-                    id: chapter.id,
-                    title: chapter.title,
-                    url: Some(chapter.url),
-                    mangadex: None,
-                    published_at: chapter.added_at,
-                })
-                .collect())
-        }
-    }
+    let lang = state.settings.lock().await.mangadex_language.clone();
+    series
+        .list_chapters(
+            &state.client,
+            crate::chapters::language(&lang),
+            crate::chapters::fetch_text,
+        )
+        .await
 }
 
 fn chapter_directory(
@@ -3268,10 +3181,7 @@ async fn download_chapter_inner(
     if provider == Provider::MangaDot {
         return download_mangadot_chapter(state, target_dir, chapter, series_title).await;
     }
-    let chapter_url = chapter
-        .url
-        .as_ref()
-        .context("WeebCentral chapter URL missing")?;
+    let chapter_url = &chapter.url;
     tokio::time::sleep(provider_delay(state, provider).await).await;
     let mut images_url = chapter_url.clone();
     images_url
@@ -3352,10 +3262,7 @@ async fn download_mangapill_chapter(
     remote: &RemoteChapter,
     series_title: &str,
 ) -> Result<CompletedDownloadInfo> {
-    let chapter_url = remote
-        .url
-        .as_ref()
-        .context("MangaPill chapter URL missing")?;
+    let chapter_url = &remote.url;
     tokio::time::sleep(provider_delay(state, Provider::MangaPill).await).await;
     let page_urls = crate::mangapill::page_urls(&state.client, chapter_url.as_str()).await?;
     anyhow::ensure!(
@@ -3380,10 +3287,7 @@ async fn download_mangadot_chapter(
     remote: &RemoteChapter,
     series_title: &str,
 ) -> Result<CompletedDownloadInfo> {
-    let chapter_url = remote
-        .url
-        .as_ref()
-        .context("MangaDot chapter URL missing")?;
+    let chapter_url = &remote.url;
     tokio::time::sleep(provider_delay(state, Provider::MangaDot).await).await;
     let page_urls = mangadot::page_urls(&state.client, chapter_url.as_str()).await?;
     anyhow::ensure!(!page_urls.is_empty(), "MangaDot chapter has no page images");
@@ -4998,7 +4902,7 @@ mod auth_tests {
         RemoteChapter {
             id: id.to_owned(),
             title: format!("Chapter {id}"),
-            url: None,
+            url: Url::parse(&format!("https://weebcentral.com/chapters/{id}")).unwrap(),
             mangadex: None,
             published_at: None,
         }

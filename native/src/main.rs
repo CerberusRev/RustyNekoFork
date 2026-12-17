@@ -16,6 +16,7 @@ use std::{
 mod anilist;
 mod archive;
 mod bookmark_import;
+mod chapters;
 mod connector;
 mod downloader;
 #[cfg(feature = "gui")]
@@ -133,48 +134,15 @@ async fn search(client: &Client, provider: Provider, query: &str, limit: usize) 
 
 async fn chapters(client: &Client, provider: Provider, series: &str, limit: usize) -> Result<()> {
     let series = Url::parse(series)?;
-    let Some(series_id) = provider.series_id_from_url(&series) else {
+    let Some(series) = provider.series(series) else {
         bail!("Invalid HTTPS series URL for {}", provider.label());
     };
     if limit == 0 {
         return Ok(());
     }
-    if provider == Provider::MangaDex {
-        let chapters = mangadex::list_chapters(client, &series_id, Some("en")).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!(
-                "{}\thttps://mangadex.org/chapter/{}",
-                chapter.display_title(),
-                chapter.id
-            );
-        }
-        return Ok(());
-    }
-    if provider == Provider::MangaPill {
-        let chapters = mangapill::list_chapters(client, series.as_str()).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!("{}\t{}", chapter.title, chapter.url);
-        }
-        return Ok(());
-    }
-    if provider == Provider::MangaDot {
-        let chapters = mangadot::list_chapters(client, series.as_str()).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!("{}\t{}", chapter.title, chapter.url);
-        }
-        return Ok(());
-    }
-    let url = series.join(&format!("/series/{series_id}/full-chapter-list"))?;
-    let response = client
-        .get(url.clone())
-        .header(header::REFERER, series.as_str())
-        .header("hx-request", "true")
-        .header("hx-current-url", series.as_str())
-        .send()
-        .await?
-        .error_for_status()?;
-    let body = response.text().await?;
-    let chapters = connector::parse_chapters(&body, &url)?;
+    let chapters = series
+        .list_chapters(client, Some("en"), chapters::fetch_text)
+        .await?;
     for chapter in chapters.iter().take(limit) {
         println!("{}\t{}", chapter.title, chapter.url);
     }

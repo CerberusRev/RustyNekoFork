@@ -7802,6 +7802,50 @@ fn check_http_response(response: reqwest::Response) -> Result<reqwest::Response,
     ))
 }
 
+fn desktop_chapter(
+    provider: Provider,
+    remote: crate::chapters::RemoteChapter,
+    downloaded: bool,
+) -> Chapter {
+    let publication_date = remote
+        .published_at
+        .as_deref()
+        .and_then(parse_chapter_date)
+        .or_else(|| {
+            remote
+                .mangadex
+                .as_ref()?
+                .readable_at
+                .as_deref()
+                .and_then(parse_chapter_date)
+        });
+    let (scanlation_group_id, scanlation_group_name) = remote
+        .mangadex
+        .map(|c| (c.scanlation_group_id, c.scanlation_group_name))
+        .unwrap_or_default();
+    Chapter {
+        publication_date,
+        title: remote.title,
+        url: remote.url.into(),
+        downloaded,
+        provider,
+        scanlation_group_id,
+        scanlation_group_name,
+    }
+}
+
+async fn fetch_chapter_list(request: reqwest::RequestBuilder) -> anyhow::Result<String> {
+    let response = request
+        .header(header::ACCEPT_ENCODING, "gzip")
+        .send()
+        .await
+        .map_err(|e| anyhow::Error::msg(format_request_error(e)))?;
+    let response = check_http_response(response).map_err(anyhow::Error::msg)?;
+    read_text_with_gzip(response)
+        .await
+        .map_err(anyhow::Error::msg)
+}
+
 async fn read_text_with_gzip(response: reqwest::Response) -> Result<String, String> {
     let is_gzip = response
         .headers()
@@ -8182,126 +8226,19 @@ async fn run_job(
                 series_title,
             } => {
                 let u = Url::parse(&series_url).map_err(|e| e.to_string())?;
-                let series_id = provider.series_id_from_url(&u).ok_or_else(|| {
+                let series = provider.series(u).ok_or_else(|| {
                     localized_format!(
                         "URL de série {} invalide",
                         "Invalid {} series URL",
                         provider.label()
                     )
                 })?;
-                let fetched = match provider {
-                    Provider::WeebCentral => {
-                        let list = u
-                            .join(&format!("/series/{series_id}/full-chapter-list"))
-                            .map_err(|e| e.to_string())?;
-                        let response = client
-                            .get(list.clone())
-                            .header(header::REFERER, u.as_str())
-                            .header(header::ACCEPT_ENCODING, "gzip")
-                            .header("hx-request", "true")
-                            .header("hx-current-url", u.as_str())
-                            .send()
-                            .await
-                            .map_err(format_request_error)?;
-                        let response = check_http_response(response)?;
-                        let body = read_text_with_gzip(response).await?;
-                        connector::parse_chapters(&body, &list)
-                            .map_err(|error| error.to_string())?
-                            .into_iter()
-                            .map(|chapter| {
-                                (
-                                    Chapter {
-                                        publication_date: chapter
-                                            .published_at
-                                            .as_deref()
-                                            .and_then(parse_chapter_date),
-                                        title: chapter.title,
-                                        url: chapter.url.to_string(),
-                                        downloaded: false,
-                                        provider,
-                                        scanlation_group_id: None,
-                                        scanlation_group_name: None,
-                                    },
-                                    chapter.id,
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    }
-                    Provider::MangaDex => {
-                        let lang_opt = match mangadex_lang.trim() {
-                            "" | "all" => None,
-                            other => Some(other),
-                        };
-                        mangadex::list_chapters(client, &series_id, lang_opt)
-                    }
+                let language = crate::chapters::language(mangadex_lang);
+                let fetched = series
+                    .list_chapters(client, language, fetch_chapter_list)
                     .await
-                    .map_err(|error| error.to_string())?
-                    .into_iter()
-                    .map(|chapter| {
-                        let chapter_url = format!("https://mangadex.org/chapter/{}", chapter.id);
-                        let chapter_title = chapter.display_title();
-                        (
-                            Chapter {
-                                publication_date: chapter
-                                    .published_at
-                                    .as_deref()
-                                    .and_then(parse_chapter_date)
-                                    .or_else(|| {
-                                        chapter.readable_at.as_deref().and_then(parse_chapter_date)
-                                    }),
-                                title: chapter_title,
-                                url: chapter_url,
-                                downloaded: false,
-                                provider,
-                                scanlation_group_id: chapter.scanlation_group_id,
-                                scanlation_group_name: chapter.scanlation_group_name,
-                            },
-                            chapter.id,
-                        )
-                    })
-                    .collect(),
-                    Provider::MangaPill => mangapill::list_chapters(client, &series_url)
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .map(|chapter| {
-                            (
-                                Chapter {
-                                    publication_date: None,
-                                    title: chapter.title,
-                                    url: chapter.url.to_string(),
-                                    downloaded: false,
-                                    provider,
-                                    scanlation_group_id: None,
-                                    scanlation_group_name: None,
-                                },
-                                chapter.id,
-                            )
-                        })
-                        .collect(),
-                    Provider::MangaDot => mangadot::list_chapters(client, &series_url)
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .map(|chapter| {
-                            (
-                                Chapter {
-                                    publication_date: chapter
-                                        .added_at
-                                        .as_deref()
-                                        .and_then(parse_chapter_date),
-                                    title: chapter.title,
-                                    url: chapter.url.to_string(),
-                                    downloaded: false,
-                                    provider,
-                                    scanlation_group_id: chapter.scanlation_group_id,
-                                    scanlation_group_name: chapter.scanlation_group_name,
-                                },
-                                chapter.id,
-                            )
-                        })
-                        .collect(),
-                };
+                    .map_err(|error| error.to_string())?;
+                let series_id = series.id;
                 let mut download_index = crate::archive::SeriesDownloadIndex::new(
                     &output_directory,
                     provider.id(),
@@ -8310,10 +8247,9 @@ async fn run_job(
                 );
                 let out = fetched
                     .into_iter()
-                    .map(|(mut chapter, chapter_id)| {
-                        chapter.downloaded =
-                            download_index.has_chapter(&chapter.title, &chapter_id);
-                        chapter
+                    .map(|remote| {
+                        let downloaded = download_index.has_chapter(&remote.title, &remote.id);
+                        desktop_chapter(provider, remote, downloaded)
                     })
                     .collect();
                 Ok(Message::Chapters {
@@ -8677,6 +8613,44 @@ async fn run_job(
 #[cfg(test)]
 mod download_detection_tests {
     use super::*;
+
+    #[test]
+    fn desktop_uses_readable_date_and_keeps_scanlation_credit() {
+        let chapter = mangadex::Chapter {
+            id: "801513ba-a712-498c-8f57-cae55b38cc92".into(),
+            chapter_number: Some("4".into()),
+            title: Some("Start".into()),
+            scanlation_group_id: Some("group".into()),
+            scanlation_group_name: Some("Team".into()),
+            translated_language: "en".into(),
+            volume: None,
+            published_at: None,
+            readable_at: Some("2026-12-06T00:00:00Z".into()),
+        };
+        let row = desktop_chapter(Provider::MangaDex, chapter.try_into().unwrap(), true);
+        assert_eq!(
+            row.publication_date,
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 6)
+        );
+        assert_eq!(row.title, "Chapter 4 · Start · Team");
+        assert_eq!(row.scanlation_group_id.as_deref(), Some("group"));
+        assert!(row.downloaded);
+    }
+
+    #[tokio::test]
+    async fn chapter_list_decodes_gzip() {
+        use std::io::Write;
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(b"chapter list").unwrap();
+        let response = axum::http::Response::builder()
+            .header(header::CONTENT_ENCODING, "gzip")
+            .body(encoder.finish().unwrap())
+            .unwrap();
+        assert_eq!(
+            read_text_with_gzip(response.into()).await.unwrap(),
+            "chapter list"
+        );
+    }
 
     #[test]
     fn chapter_date_accepts_source_timestamps_and_keeps_their_calendar_day() {

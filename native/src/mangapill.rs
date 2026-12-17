@@ -350,6 +350,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn listing_preserves_numeric_marker_and_order() {
+        let url = Url::parse("https://mangapill.com/manga/2/test").unwrap();
+        let rows = parse_chapters(
+            r#"<div id="chapters"><div>
+            <a href="/chapters/2-2000/slug">Two</a>
+            <a href="/chapters/2-2000/alias">Duplicate</a>
+            <a href="/chapters/2-1000/slug">One</a>
+            </div></div>"#,
+            &url,
+        )
+        .unwrap();
+        let rows: Vec<crate::chapters::RemoteChapter> = rows.into_iter().map(Into::into).collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].id, "2-2000");
+        assert_eq!(rows[1].title, "One");
+        assert!(rows[0].published_at.is_none());
+    }
+
+    #[test]
     fn validate_chapter_url_requires_digits_and_hyphens_only() {
         assert!(validate_chapter_url(
             "https://mangapill.com/chapters/2-10001000/berserk-chapter-1"
