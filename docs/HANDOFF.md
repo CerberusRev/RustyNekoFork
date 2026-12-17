@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Phase 3 (PR #6) is merged (`4a55f40`). Phase 4 PoC (10 verified native sources via reusable `mangastream` and `madara` engines) and the initial Phase 5 ROG Xbox Ally X release baseline are complete on branch `phase4/mangastream-madara-providers`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6)
+**PR #8 (10-site PoC + Ally X baseline) is merged (`81930b6`). Phase 4 coverage expansion to 25 verified native sources across 4 reusable engines (`mangastream`, `madara`, `guya`, `pizzareader`) is complete on branch `phase4/coverage-25-sites`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6) · [10-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/8)
 
 ## Recover the exact working state
 
@@ -147,15 +147,25 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
   - **Idle CPU**: **0.572% total system** (9.155% single-core equiv, 3.766 CPU-s over 41.13 s across 16 logical threads) — slightly above the 0.5% target; primary Phase 5 optimization target (inspect `egui` repaint scheduling / background timer wakeups in `gui.rs`).
   - **Idle RAM**: **117.91 MiB avg Working Set** (max 124.64 MiB), **178.40 MiB avg Private Bytes** — slightly above the 100 MB target; secondary Phase 5 optimization target (inspect `wgpu`/`glow` dual-backend overhead and startup caches).
 
-### Next session (Phase 5 optimization & PR merge)
+## Phase 4 25-site expansion checkpoint
+
+- **Merged base**: PR #8 passed Windows desktop + Linux headless + Docker smoke CI (`runs/50072201571`, `runs/50071367881`) and merged into `main` at `81930b6`. Work continues on branch `phase4/coverage-25-sites`.
+- **Four reusable pure-Rust template engines**:
+  - [mangastream.rs](../native/src/mangastream.rs): Extended with `SearchStrategy::ListMode` (for sites where `/?s=` hits challenges while `/manga/?list` is public), sharded CDN suffix allowlisting, and preferring richer `<noscript>` / `ts_reader.run` page lists over single-page SSR previews (catching LELManga's 13-page layout).
+  - [madara.rs](../native/src/madara.rs): Extended with sharded CDN suffix allowlisting and 6 additional live-verified Madara sites across `/manga/`, `/comic/`, and `/read-1/` prefixes (both `Html` and `AjaxV2` modes).
+  - [guya.rs](../native/src/guya.rs): New config-driven pure-JSON Guya/Cubari engine (`/api/get_all_series`, `/api/series/<slug>`, `/media/manga/...`) with homepage browsing, preferred group selection, and offline fixtures in [native/fixtures/guya](../native/fixtures/guya).
+  - [pizzareader.rs](../native/src/pizzareader.rs): New config-driven pure-JSON PizzaReader engine (`/api/comics`, `/api/comics/<slug>`, `/api/read/...`) with Laravel `0`/`1` boolean tolerance, hidden/licensed filtering, and offline fixtures in [native/fixtures/pizzareader](../native/fixtures/pizzareader).
+- **25 verified native sources**: All 15 newly registered sources (`LELManga`, `SushiScans`, `KomikStation`, `MangaSushi`, `AquaManga`, `LilyManga`, `GDScans`, `MangaEclipse`, `MangaOwl`, `TarotScans`, `DankeFursLesen`, `Hachirumi`, `HniScanTrad`, `FMTeam`, `LupiTeam`) passed end-to-end live CLI `search`, `chapters`, and full `download --cbz` checks on 2026-12-17 UTC. `MagicalTranslators` (`mahoushoujobu.com`) timed out reading page bytes on two independent series and was excluded in favor of `TarotScans`. Full verification table in [HARUNEKO.md](HARUNEKO.md).
+
+### Next session (Phase 6 handheld UX & coverage scaling)
 
 - **Remaining risks**:
-  - LianScans remains blocked by an upstream image-host outage.
-  - Atsu serves AVIF pages (valid CBZ, readable in external AVIF viewers and browsers, not yet decoded in the built-in desktop reader due to pure-Rust/license/NASM constraints above).
-  - Idle CPU (0.572%) and Idle RAM (117.9 MiB working set) sit just above the provisional Phase 5 targets (0.5% CPU, 100 MB RAM).
+  - LianScans (upstream image-host outage) and MagicalTranslators (repeated image-body timeouts) remain excluded.
+  - Atsu serves AVIF pages (valid CBZ for external viewers and browsers; built-in desktop reader AVIF decoding remains deferred until a permissive pure-Rust no-NASM decoder is available).
+  - Phase 5 micro-optimization (idle CPU 0.572%, idle RAM 117.9 MiB working set) is intentionally deprioritized in favor of user-facing features and coverage as long as memory stays stable.
 - **First tasks next session**:
-  1. Push `phase4/mangastream-madara-providers`, open/verify CI PR into `main`, and inspect hosted Windows/Linux/Docker artifacts.
-  2. Profile and optimize idle CPU (<0.5%) and idle RAM (<100 MB) on the Ally X (e.g., eliminate unnecessary idle `request_repaint` wakeups in `gui.rs`, evaluate dropping unused `wgpu`/`glow` backend if only one is needed on Windows), then re-run the same baseline script to compare before/after numbers.
+  1. Verify PR #9 CI (Windows desktop, Linux headless, Docker smoke checks) and merge into `main`.
+  2. Begin Phase 6 handheld UX on the ROG Xbox Ally X (controller/gamepad + touch navigation in the desktop UI and built-in CBZ reader, library/queue controls, source health diagnostics) or continue scaling coverage past 25 sources.
 
 ## Subsequent milestones
 

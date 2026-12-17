@@ -16,17 +16,12 @@ downloader.
   files (`src/`, `package.json`, `build-*.js`, `res/`, `assets/`, `redist/`)
   have been removed from the repository.
 - **Strict scope**: **Manga only** (no anime connectors).
-- **Supported native connectors** (10 verified manga sources):
-  1. **WeebCentral** (primary source, HTML + HTMX scraping)
-  2. **MangaDex** (official v5 API + `@Home`)
-  3. **MangaPill** (HTML scraping based on HaruNeko selectors)
-  4. **MangaDot** (`mangadot.rs`)
-  5. **Flame Comics** (`flamecomics.rs`)
-  6. **Atsu** (`atsu.rs`)
-  7. **Rackus** (`mangastream.rs`, WordPress MangaStream)
-  8. **ThunderScans** (`mangastream.rs`, WordPress MangaStream + `ts_reader.run` JSON)
-  9. **LHTranslation** (`madara.rs`, WordPress Madara AJAX v2 + single-pager fallback)
-  10. **ManhuaHot** (`madara.rs`, WordPress Madara HTML + CDN)
+- **Supported native connectors** (25 verified manga sources):
+  - **Bespoke (6)**: **WeebCentral** (primary source, HTML + HTMX), **MangaDex** (v5 API + `@Home`), **MangaPill** (`mangapill.rs`), **MangaDot** (`mangadot.rs`), **Flame Comics** (`flamecomics.rs`), **Atsu** (`atsu.rs`).
+  - **WordPress MangaStream (`mangastream.rs`, 5)**: **Rackus**, **ThunderScans**, **LELManga**, **SushiScans**, **KomikStation**.
+  - **WordPress Madara (`madara.rs`, 9)**: **LHTranslation**, **ManhuaHot**, **MangaSushi**, **AquaManga**, **LilyManga**, **GDScans**, **MangaEclipse**, **MangaOwl**, **TarotScans**.
+  - **Guya JSON API (`guya.rs`, 2)**: **DankeFursLesen** (`danke.moe`), **Hachirumi** (`hachirumi.com`).
+  - **PizzaReader JSON API (`pizzareader.rs`, 3)**: **HniScanTrad** (`hni-scantrad.net`), **FMTeam** (`fmteam.fr`), **LupiTeam** (`lupiteam.net`).
 - **Mihon / Tachiyomi compatibility** (`mihon.rs`): Pure-Rust `.tachibk` /
   `.proto.gz` backup import mapped to native RustyNeko providers (no JVM or
   Android APK execution).
@@ -43,7 +38,7 @@ The single `rustyneko` binary exposes multiple modes via `clap`
 | **Desktop GUI** | `cargo run -p rustyneko -- ui` | `gui` (default) | Native `eframe` / `egui` 0.29 UI (library, search, discovery, CBZ downloads, built-in reader, themes). |
 | **Direct CBZ Reader** | `cargo run -p rustyneko -- read <path.cbz>` | `gui` (default) | Opens a `.cbz` archive or chapter directory directly in the lightweight `egui` reader. |
 | **Headless Server** | `cargo run --no-default-features -p rustyneko -- headless --bind 127.0.0.1:8765` | none (`--no-default-features`) | `axum` HTTP server + periodic scheduler + embedded web dashboard and JSON API. |
-| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider weebcentral\|mangadex\|mangapill\|mangadot\|flamecomics\|atsu\|rackus\|thunderscans\|lhtranslation\|manhuahot`. |
+| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider <id>` for any of the 25 registered providers (`rustyneko search --help` lists all choices). |
 
 ---
 
@@ -124,8 +119,10 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 | `flamecomics.rs` | Flame Comics Next.js homepage and catalog data, release dates and numerically indexed CDN pages. |
 | `atsu.rs` | Atsu title search, chapter editions and static CDN page manifests. Its media requests use a descriptive RustyNeko User-Agent. |
 | `mangadot.rs` | **MangaDot** connector (`search`, `list_chapters`, `page_urls`), URL validation and chapter parsing. |
-| `mangastream.rs` | Reusable config-driven **WordPress MangaStream** HTML template engine (`Rackus`, `ThunderScans`), supporting `/?s=` search, list-mode catalogs, locked-chapter skipping, static images, `<noscript>` fallback, and static `ts_reader.run` JSON (no JS execution). |
-| `madara.rs` | Reusable config-driven **WordPress Madara** template engine (`LHTranslation`, `ManhuaHot`), supporting `/?s=&post_type=wp-manga` search, HTML / AJAX v2 / AJAX v1 chapter lists, `?style=list` single-pager handling, strict HTTPS/host validation, and anti-bot stops. |
+| `mangastream.rs` | Reusable config-driven **WordPress MangaStream** HTML template engine (`Rackus`, `ThunderScans`, `LELManga`, `SushiScans`, `KomikStation`), supporting `/?s=` and list-mode search, locked-chapter skipping, static images, `<noscript>` fallback, and static `ts_reader.run` JSON (no JS execution). |
+| `madara.rs` | Reusable config-driven **WordPress Madara** template engine (`LHTranslation`, `ManhuaHot`, `MangaSushi`, `AquaManga`, `LilyManga`, `GDScans`, `MangaEclipse`, `MangaOwl`, `TarotScans`), supporting `/?s=&post_type=wp-manga` search, HTML / AJAX v2 / AJAX v1 chapter lists, `?style=list` single-pager handling, strict HTTPS/host validation, and anti-bot stops. |
+| `guya.rs` | Reusable config-driven **Guya / Cubari** pure-JSON REST template engine (`DankeFursLesen`, `Hachirumi`) supporting catalog search, homepage browsing, chapter release dates, preferred scanlation group selection, and strict `/media/` path validation. |
+| `pizzareader.rs` | Reusable config-driven **PizzaReader** pure-JSON REST template engine (`HniScanTrad`, `FMTeam`, `LupiTeam`) supporting catalog search, homepage browsing, hidden/licensed chapter filtering, and strict HTTPS image validation. |
 | `archive.rs` | Atomic `.cbz` creation (`publish_cbz` via temporary file + `validate_generated_pages`, `ComicInfo.xml` generation), Windows/POSIX path sanitization (`safe_path_component`), existing download detection (RustyNeko + legacy HakuNeko `Series/Chapter X.cbz` layout). |
 | `downloader.rs` | Shared sequential page downloader for the CLI and desktop, with per-page pacing, transient HTTP retries, and HTML/empty-page validation. JPEG XL pages are converted to WebP when decoding succeeds. |
 | `media.rs` | Image format policy shared by downloader, reader, PDF export and headless page serving: decodable/transcodable extension lists, `jxl-oxide` decoder registration, `transcode_page` (lossless WebP, 40 MP limit). |
@@ -162,7 +159,7 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
     - `RUSTYNEKO_EXPORT_CBZ` (`true`/`false`)
     - `RUSTYNEKO_STAGING_DIR` (temporary chapter pages, defaults to `<download_dir>/.staging`)
     - `RUSTYNEKO_REQUEST_DELAY_MS` (optional legacy base delay for every connector without a dedicated value; unset keeps the per-connector defaults, and the generic request delay falls back to `1200`)
-    - `RUSTYNEKO_WEEBCENTRAL_DELAY_MS`, `RUSTYNEKO_MANGADEX_DELAY_MS`, `RUSTYNEKO_MANGAPILL_DELAY_MS`, `RUSTYNEKO_MANGADOT_DELAY_MS`, `RUSTYNEKO_FLAMECOMICS_DELAY_MS`, `RUSTYNEKO_ATSU_DELAY_MS`, `RUSTYNEKO_RACKUS_DELAY_MS`, `RUSTYNEKO_THUNDERSCANS_DELAY_MS`, `RUSTYNEKO_LHTRANSLATION_DELAY_MS`, `RUSTYNEKO_MANHUAHOT_DELAY_MS` (per-connector overrides; defaults match the desktop preferences: 2,500 / 1,600 / 1,200 / 1,200 / 1,500 / 1,500 / 1,500 / 1,500 / 1,500 / 1,500 ms. Empty falls back to the base delay or these defaults.)
+    - `RUSTYNEKO_<PROVIDER_ID>_DELAY_MS` for each registered provider (per-connector overrides; defaults match the desktop preferences: 2,500 ms for WeebCentral, 1,600 ms for MangaDex, 1,200 ms for MangaPill and MangaDot, and 1,500 ms for all other connectors. Empty falls back to the base delay or these defaults.)
     - `RUSTYNEKO_AUTH_TOKEN` (optional shared secret; when unset the API is open and should stay on loopback)
     - `RUSTYNEKO_AUTH_TOKEN_FILE` (read the token from a Docker secret; takes precedence over `RUSTYNEKO_AUTH_TOKEN`)
     - `RUSTYNEKO_ALLOWED_HOSTS` (extra comma-separated `Host` values for a reverse proxy)
@@ -180,7 +177,8 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 
 1. **No anti-bot / CAPTCHA bypassing**: If a site returns an interstitial (Cloudflare, "Verify you are human", etc.), the request **must stop cleanly** with a clear error (`validate_site_response` / `validate_response`).
 2. **Request pacing**. The shared request defaults are 2,500 ms for WeebCentral,
-   1,600 ms for MangaDex, 1,200 ms for MangaPill and MangaDot, and 1,500 ms for Flame Comics, Atsu, Rackus, ThunderScans, LHTranslation, and ManhuaHot. The headless
+   1,600 ms for MangaDex, 1,200 ms for MangaPill and MangaDot, and 1,500 ms for
+   Flame Comics, Atsu, and all MangaStream, Madara, Guya, and PizzaReader connectors. The headless
    service floors its per-connector delays at 1,600 ms for MangaDex and 900 ms for all other connectors.
    The desktop's WeebCentral chapter delay and MangaDex page delay can be zero.
    Desktop WeebCentral page transfers have no added delay, while desktop

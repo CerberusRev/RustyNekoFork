@@ -41,6 +41,8 @@ pub struct SiteConfig {
     pub chapter_mode: ChapterMode,
     /// Extra HTTPS image hosts allowed in addition to `host`.
     pub image_hosts: &'static [&'static str],
+    /// Leading-dot HTTPS host suffixes allowed for sharded CDNs (e.g. `".cdnformanga.xyz"`).
+    pub image_host_suffixes: &'static [&'static str],
 }
 
 pub trait MadaraSite {
@@ -156,6 +158,7 @@ impl MadaraSite for LHTranslationSite {
         series_prefix: "/manga/",
         chapter_mode: ChapterMode::AjaxV2,
         image_hosts: &[],
+        image_host_suffixes: &[],
     };
 }
 pub type LHTranslation = Madara<LHTranslationSite>;
@@ -168,9 +171,101 @@ impl MadaraSite for ManhuaHotSite {
         series_prefix: "/manga/",
         chapter_mode: ChapterMode::Html,
         image_hosts: &["cdn.manhuahot.com"],
+        image_host_suffixes: &[],
     };
 }
 pub type ManhuaHot = Madara<ManhuaHotSite>;
+
+pub struct MangaSushiSite;
+impl MadaraSite for MangaSushiSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "MangaSushi",
+        host: "mangasushi.org",
+        series_prefix: "/manga/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type MangaSushi = Madara<MangaSushiSite>;
+
+pub struct AquaMangaSite;
+impl MadaraSite for AquaMangaSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "AquaManga",
+        host: "aquamanga.io",
+        series_prefix: "/manga/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type AquaManga = Madara<AquaMangaSite>;
+
+pub struct LilyMangaSite;
+impl MadaraSite for LilyMangaSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "LilyManga",
+        host: "lilymanga.net",
+        series_prefix: "/comic/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type LilyManga = Madara<LilyMangaSite>;
+
+pub struct GDScansSite;
+impl MadaraSite for GDScansSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "GDScans",
+        host: "gdscans.com",
+        series_prefix: "/manga/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type GDScans = Madara<GDScansSite>;
+
+pub struct MangaEclipseSite;
+impl MadaraSite for MangaEclipseSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "MangaEclipse",
+        host: "mangaeclipse.com",
+        series_prefix: "/manga/",
+        chapter_mode: ChapterMode::Html,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type MangaEclipse = Madara<MangaEclipseSite>;
+
+pub struct MangaOwlSite;
+impl MadaraSite for MangaOwlSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "MangaOwl",
+        host: "mangaowl.io",
+        series_prefix: "/read-1/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+    };
+}
+pub type MangaOwl = Madara<MangaOwlSite>;
+
+pub struct TarotScansSite;
+impl MadaraSite for TarotScansSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "TarotScans",
+        host: "www.tarotscans.com",
+        series_prefix: "/manga/",
+        chapter_mode: ChapterMode::AjaxV2,
+        image_hosts: &["cdn1.cdnformanga.xyz"],
+        image_host_suffixes: &[".cdnformanga.xyz"],
+    };
+}
+pub type TarotScans = Madara<TarotScansSite>;
 
 fn site_home(config: &SiteConfig) -> String {
     format!("https://{}/", config.host)
@@ -518,8 +613,13 @@ fn page_link(image: ElementRef<'_>, base: &Url, config: &SiteConfig) -> Option<U
         .find(|value| !value.is_empty() && !is_placeholder(value))?;
     let url = https_link(base, raw)?;
     let host = url.host_str()?;
-    let allowed =
-        url.origin() == base.origin() || host == config.host || config.image_hosts.contains(&host);
+    let allowed = url.origin() == base.origin()
+        || host == config.host
+        || config.image_hosts.contains(&host)
+        || config
+            .image_host_suffixes
+            .iter()
+            .any(|suffix| host.ends_with(suffix));
     allowed.then_some(url)
 }
 
@@ -570,6 +670,7 @@ mod tests {
         series_prefix: "/manga/",
         chapter_mode: ChapterMode::Html,
         image_hosts: &["cdn.madara.example"],
+        image_host_suffixes: &[],
     };
 
     struct TestAjaxV2Site;

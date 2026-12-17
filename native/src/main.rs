@@ -25,6 +25,7 @@ mod fixture_provider;
 mod flamecomics;
 #[cfg(feature = "gui")]
 mod gui;
+mod guya;
 mod headless;
 #[cfg(feature = "gui")]
 mod locale;
@@ -37,6 +38,7 @@ mod mangastream;
 mod media;
 mod mihon;
 mod pages;
+mod pizzareader;
 mod provider;
 use provider::Provider;
 #[cfg(feature = "gui")]

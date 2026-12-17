@@ -54,25 +54,42 @@ print(len(modules), len(manga), sum(bool(refs) for refs in references.values()))
 print(Counter(pair for refs in references.values() for pair in refs).most_common())
 ```
 
-## Production template engines (MangaStream & Madara)
+## Production template engines (MangaStream, Madara, Guya & PizzaReader)
 
-The offline MangaStream prototype was promoted into the reusable config-driven engine in [mangastream.rs](../native/src/mangastream.rs) alongside a new reusable config-driven WordPress Madara engine in [madara.rs](../native/src/madara.rs). Both reuse the pinned `835ca75c378c1ffb7230f098c2b65199e51c105b` CSS selectors and endpoint conventions with pure-Rust HTML/JSON parsing, strict HTTPS/host validation, no script execution, and immediate stops on browser verification interstitials.
+The offline MangaStream prototype was promoted into four reusable config-driven pure-Rust engines following the pinned `835ca75c378c1ffb7230f098c2b65199e51c105b` CSS selectors and API conventions, with strict HTTPS/host validation, no script execution, and immediate stops on browser verification interstitials:
 
-- **MangaStream (`native/src/mangastream.rs`)**: Supports `/?s=<query>` search cards with covers, `/manga/list-mode/` catalog parsing, configurable chapter selectors (including `div#chapterlist ul li a[href]` to skip locked/coin chapters lacking `href`), static reader images, reader-scoped `<noscript>` HTML fallback, and static JSON extraction from `ts_reader.run({...})`. Offline fixtures live in [native/fixtures/mangastream](../native/fixtures/mangastream).
-- **Madara (`native/src/madara.rs`)**: Supports `/?s=<query>&post_type=wp-manga` search cards with lazy cover extraction, `ChapterMode::Html` (in-page chapters), `ChapterMode::AjaxV2` (`POST <series>/ajax/chapters/`), `ChapterMode::AjaxV1` (`POST /wp-admin/admin-ajax.php`), `select#single-pager` detection with automatic `?style=list` fallback, and whitespace-trimmed lazy page attributes. Offline fixtures live in [native/fixtures/madara](../native/fixtures/madara).
+- **MangaStream ([mangastream.rs](../native/src/mangastream.rs))**: Supports `/?s=<query>` search cards with covers, `ListMode` single-page catalog filtering (for sites where `/?s=` is challenged while `/manga/?list` is public), configurable chapter selectors (including `div#chapterlist ul li a[href]` to skip locked/coin chapters), static reader images, reader-scoped `<noscript>` HTML fallback (preferring richer lists over single-page SSR previews), and static JSON extraction from `ts_reader.run({...})`. Offline fixtures live in [native/fixtures/mangastream](../native/fixtures/mangastream).
+- **Madara ([madara.rs](../native/src/madara.rs))**: Supports `/?s=<query>&post_type=wp-manga` search cards with lazy cover extraction, `ChapterMode::Html`, `ChapterMode::AjaxV2` (`POST <series>/ajax/chapters/`), `ChapterMode::AjaxV1` (`POST /wp-admin/admin-ajax.php`), `select#single-pager` detection with automatic `?style=list` fallback, and whitespace-trimmed lazy page attributes. Offline fixtures live in [native/fixtures/madara](../native/fixtures/madara).
+- **Guya ([guya.rs](../native/src/guya.rs))**: Pure-JSON REST engine (`/api/get_all_series`, `/api/series/<slug>`, `/media/manga/<slug>/chapters/<folder>/<group>/<page>`) with homepage browsing, preferred scanlation group selection, Unix release dates, and strict `/media/` path checks. Offline fixtures live in [native/fixtures/guya](../native/fixtures/guya).
+- **PizzaReader ([pizzareader.rs](../native/src/pizzareader.rs))**: Pure-JSON REST engine (`/api/comics`, `/api/comics/<slug>`, `/api/read/...`) with homepage browsing, Laravel `0`/`1` and boolean `hidden`/`licensed` filtering, and strict HTTPS image validation. Offline fixtures live in [native/fixtures/pizzareader](../native/fixtures/pizzareader).
 
-## Phase 4 live checks (10-site PoC), 2026-12-17 UTC
+## Phase 4 live checks (10 → 25 verified native sources), 2026-12-17 UTC
 
-Four healthy MangaStream and Madara sources from the pinned HaruNeko revision were verified end-to-end via the native `rustyneko` CLI (`search`, `chapters`, and full `download --cbz` with image magic-byte validation) and registered in [provider.rs](../native/src/provider.rs) to reach **10 verified native sources**:
+Nineteen template-driven sources from the pinned HaruNeko revision (4 in PR #8 to reach 10 total, plus 15 in the 25-site expansion) were verified end-to-end via the native `rustyneko` CLI (`search`, `chapters`, and full `download --cbz` with ZIP and image magic-byte validation) and registered in [provider.rs](../native/src/provider.rs):
 
 | Source | Engine | Verified behavior (2026-12-17 UTC) | Live CBZ smoke download |
 | --- | --- | --- | --- |
-| **Rackus** (`rackusreads.com`) | `mangastream` | `/?s=streamer` search + 90 chapters on *A Streamer in the Past* + static reader images | Chapter 89: 9 WebP pages, 3,271,384-byte valid CBZ |
-| **ThunderScans** (`en-thunderscans.com`) | `mangastream` | `/?s=kukuku` search + 41 free chapters (locked coin chapters skipped) + `ts_reader.run` JSON pages | Chapter 40.1: 13 WebP pages, 2,331,169-byte valid CBZ |
-| **LHTranslation** (`lhtranslation.net`) | `madara` (`AjaxV2`) | `/?s=demon&post_type=wp-manga` search + 28 AJAX v2 chapters + `select#single-pager` -> `?style=list` | Chapter 20: 27 JPEG pages, 28,459,429-byte valid CBZ |
-| **ManhuaHot** (`manhuahot.com`) | `madara` (`Html`) | `/?s=destined&post_type=wp-manga` search + 85 HTML chapters + `cdn.manhuahot.com` pages | Chap 84: 4 JPEG pages, 2,664,004-byte valid CBZ |
+| **Rackus** (`rackusreads.com`) | `mangastream` | `/?s=streamer` search + 90 chapters + static reader images | Chapter 89: 9 WebP pages, 3,271,384 bytes |
+| **ThunderScans** (`en-thunderscans.com`) | `mangastream` | `/?s=kukuku` search + 41 free chapters (locked skipped) + `ts_reader.run` | Chapter 40.1: 13 WebP pages, 2,331,169 bytes |
+| **LELManga** (`www.lelmanga.com`) | `mangastream` | `/?s=gyaru` search + chapters + full `<noscript>`/`ts_reader.run` over SSR preview | Chapter 9: 13 WebP pages, 3,099,393 bytes |
+| **SushiScans** (`sushiscan.net`) | `mangastream` | `/?s=dandadan` search + chapters + `ts_reader.run` (`.sushiscan.net` CDN) | Chapitre 231.5: 1 WebP page, 3,036,280 bytes |
+| **KomikStation** (`komikstation.org`) | `mangastream` (`ListMode`) | `/manga/?list` catalog filter + 94 chapters + `img.klikcdn.com` pages | Chapter 90: 51 JPEG pages, 7,844,185 bytes |
+| **LHTranslation** (`lhtranslation.net`) | `madara` (`AjaxV2`) | `/?s=demon` search + 28 AJAX v2 chapters + `select#single-pager` -> `?style=list` | Chapter 20: 27 JPEG pages, 28,459,429 bytes |
+| **ManhuaHot** (`manhuahot.com`) | `madara` (`Html`) | `/?s=destined` search + 85 HTML chapters + `cdn.manhuahot.com` pages | Chap 84: 4 JPEG pages, 2,664,004 bytes |
+| **MangaSushi** (`mangasushi.org`) | `madara` (`AjaxV2`) | `/?s=white mage` search + 83 AJAX v2 chapters + same-origin pages | Chapter 57.2: 12 JPEG pages, 9,429,877 bytes |
+| **AquaManga** (`aquamanga.io`) | `madara` (`AjaxV2`) | `/?s=murim` search + AJAX v2 chapters (3-segment paths) + WebP pages | Chapter 6: 101 WebP pages, 8,676,576 bytes |
+| **LilyManga** (`lilymanga.net`) | `madara` (`AjaxV2`) | `/?s=wolf` search (`/comic/` prefix) + AJAX v2 chapters + WebP pages | Episode 09: 110 WebP pages, 9,750,872 bytes |
+| **GDScans** (`gdscans.com`) | `madara` (`AjaxV2`) | `/?s=villain` search + AJAX v2 chapters (`volume-1/ch-1-1`) + WebP pages | Vol. 1 Ch. 1.1: 23 WebP pages, 5,501,859 bytes |
+| **MangaEclipse** (`mangaeclipse.com`) | `madara` (`Html`) | `/?s=emperor` search + HTML chapters + same-origin JPEG pages | Chapter 6: 17 JPEG pages, 6,055,808 bytes |
+| **MangaOwl** (`mangaowl.io`) | `madara` (`AjaxV2`) | `/?s=the` search (`/read-1/` prefix) + AJAX v2 chapters + JPEG pages | Chapter 42.5: 15 JPEG pages, 1,760,370 bytes |
+| **TarotScans** (`www.tarotscans.com`) | `madara` (`AjaxV2`) | `/?s=skill` search + 38 AJAX v2 chapters + `.cdnformanga.xyz` WebP pages | Chapter 71: 10 WebP pages, 1,198,121 bytes |
+| **DankeFursLesen** (`danke.moe`) | `guya` | `/api/get_all_series` (656 series) + `/api/series/<slug>` + PNG pages | Chapter 0: 2 PNG pages, 2,210,530 bytes |
+| **Hachirumi** (`hachirumi.com`) | `guya` | `/api/get_all_series` (110 series) + `/api/series/<slug>` + PNG pages | Chapter 1: 5 PNG pages, 1,815,047 bytes |
+| **HniScanTrad** (`hni-scantrad.net`) | `pizzareader` | `/api/comics` + `/api/comics/<slug>` (134 chapters) + JPEG pages | Vol. 13 Ch. 130: 17 JPEG pages, 9,353,711 bytes |
+| **FMTeam** (`fmteam.fr`) | `pizzareader` | `/api/comics` (20 comics) + 157 chapters + PNG pages | Chapter 153: 26 PNG pages, 32,700,312 bytes |
+| **LupiTeam** (`lupiteam.net`) | `pizzareader` | `/api/comics` + 95 chapters + JPEG pages | Vol. 30 Ch. 257: 26 JPEG pages, 6,676,820 bytes |
 
-LianScans (`www.lianscans.com`) remains excluded from production registration due to its ongoing upstream image-host outage.
+LianScans (`www.lianscans.com`, upstream image-host outage) and MagicalTranslators (`mahoushoujobu.com`, repeated page-body read timeouts across two independent series) were excluded from production registration.
 
 ## LianScans live check, 2026-12-17 UTC
 

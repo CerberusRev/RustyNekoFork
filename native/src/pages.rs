@@ -174,6 +174,20 @@ mod tests {
                 true,
                 900,
             ),
+            (
+                Provider::DankeFursLesen,
+                "read/manga/sample-series/1/",
+                1500,
+                true,
+                900,
+            ),
+            (
+                Provider::HniScanTrad,
+                "read/sample-series/fr/vol/1/ch/1",
+                1500,
+                true,
+                900,
+            ),
         ] {
             let url = Url::parse(provider.base_url()).unwrap().join(path).unwrap();
             let chapter = provider.chapter(&url).unwrap();

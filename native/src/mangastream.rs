@@ -25,6 +25,15 @@ const READER_IMAGE_SELECTOR: &str = r#"img[src]:not([src=""])"#;
 pub const DEFAULT_CHAPTER_SELECTOR: &str = "div#chapterlist ul li div.eph-num a:last-of-type";
 pub const LINKED_CHAPTER_SELECTOR: &str = "div#chapterlist ul li a[href]";
 
+/// How a MangaStream site performs title search.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchStrategy {
+    /// Query `GET /?s=<query>` (returns `div.bs div.bsx` cards with covers).
+    WpSearch,
+    /// Fetch the single-page `list_path` catalog (e.g. `/manga/?list`) and filter locally.
+    ListMode,
+}
+
 /// Configuration describing a single WordPress MangaStream site.
 #[derive(Clone, Copy, Debug)]
 pub struct SiteConfig {
@@ -32,13 +41,15 @@ pub struct SiteConfig {
     pub host: &'static str,
     /// Path prefix for series pages, including leading and trailing slash (e.g. `"/manga/"`).
     pub series_prefix: &'static str,
-    /// Optional single-page list-mode catalog path (e.g. `"/manga/list-mode/"`).
-    #[allow(dead_code)]
+    /// Single-page list-mode catalog path (e.g. `"/manga/list-mode/"` or `"/manga/?list"`).
     pub list_path: &'static str,
+    pub search_strategy: SearchStrategy,
     /// CSS selector for chapter anchors inside a series page.
     pub chapter_selector: &'static str,
     /// Extra HTTPS image hosts allowed in addition to `host`.
     pub image_hosts: &'static [&'static str],
+    /// Leading-dot HTTPS host suffixes allowed for sharded CDNs (e.g. `".sushiscan.net"`).
+    pub image_host_suffixes: &'static [&'static str],
     /// Case-insensitive path substrings excluded from chapter pages (e.g. ad/credit banners).
     pub exclude_path_substrings: &'static [&'static str],
 }
@@ -113,8 +124,10 @@ impl MangaStreamSite for RackusSite {
         host: "rackusreads.com",
         series_prefix: "/manga/",
         list_path: "/manga/list-mode/",
+        search_strategy: SearchStrategy::WpSearch,
         chapter_selector: DEFAULT_CHAPTER_SELECTOR,
         image_hosts: &[],
+        image_host_suffixes: &[],
         exclude_path_substrings: &[],
     };
 }
@@ -127,12 +140,62 @@ impl MangaStreamSite for ThunderScansSite {
         host: "en-thunderscans.com",
         series_prefix: "/comics/",
         list_path: "/comics/list-mode/",
+        search_strategy: SearchStrategy::WpSearch,
         chapter_selector: LINKED_CHAPTER_SELECTOR,
         image_hosts: &[],
+        image_host_suffixes: &[],
         exclude_path_substrings: &[],
     };
 }
 pub type ThunderScans = MangaStream<ThunderScansSite>;
+
+pub struct LELMangaSite;
+impl MangaStreamSite for LELMangaSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "LELManga",
+        host: "www.lelmanga.com",
+        series_prefix: "/manga/",
+        list_path: "/manga/list-mode/",
+        search_strategy: SearchStrategy::WpSearch,
+        chapter_selector: DEFAULT_CHAPTER_SELECTOR,
+        image_hosts: &[],
+        image_host_suffixes: &[],
+        exclude_path_substrings: &[],
+    };
+}
+pub type LELManga = MangaStream<LELMangaSite>;
+
+pub struct SushiScansSite;
+impl MangaStreamSite for SushiScansSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "SushiScans",
+        host: "sushiscan.net",
+        series_prefix: "/catalogue/",
+        list_path: "/catalogue/list-mode/",
+        search_strategy: SearchStrategy::WpSearch,
+        chapter_selector: DEFAULT_CHAPTER_SELECTOR,
+        image_hosts: &[],
+        image_host_suffixes: &[".sushiscan.net"],
+        exclude_path_substrings: &[],
+    };
+}
+pub type SushiScans = MangaStream<SushiScansSite>;
+
+pub struct KomikStationSite;
+impl MangaStreamSite for KomikStationSite {
+    const CONFIG: SiteConfig = SiteConfig {
+        name: "KomikStation",
+        host: "komikstation.org",
+        series_prefix: "/manga/",
+        list_path: "/manga/?list",
+        search_strategy: SearchStrategy::ListMode,
+        chapter_selector: DEFAULT_CHAPTER_SELECTOR,
+        image_hosts: &["img.klikcdn.com"],
+        image_host_suffixes: &[".klikcdn.com"],
+        exclude_path_substrings: &[],
+    };
+}
+pub type KomikStation = MangaStream<KomikStationSite>;
 
 fn site_home(config: &SiteConfig) -> Result<String> {
     Ok(format!("https://{}/", config.host))
@@ -199,9 +262,22 @@ async fn search_site(
         return Ok(Vec::new());
     }
     let home = site_home(config)?;
-    let url = Url::parse_with_params(&home, &[("s", query)])?;
-    let (body, final_url) = fetch_site_html(client, url, &home, config).await?;
-    parse_search_results(&body, &final_url, config, limit)
+    match config.search_strategy {
+        SearchStrategy::WpSearch => {
+            let url = Url::parse_with_params(&home, &[("s", query)])?;
+            let (body, final_url) = fetch_site_html(client, url, &home, config).await?;
+            parse_search_results(&body, &final_url, config, limit)
+        }
+        SearchStrategy::ListMode => {
+            let url = Url::parse(&home)?.join(config.list_path)?;
+            let (body, final_url) = fetch_site_html(client, url, &home, config).await?;
+            let query_lower = query.to_ascii_lowercase();
+            let mut hits = parse_catalog(&body, &final_url, config)?;
+            hits.retain(|hit| hit.title.to_ascii_lowercase().contains(&query_lower));
+            hits.truncate(limit);
+            Ok(hits)
+        }
+    }
 }
 
 async fn fetch_site_html(
@@ -375,42 +451,50 @@ pub fn parse_pages(body: &str, base: &Url, config: &SiteConfig) -> Result<Vec<Ur
         .select(&reader_images)
         .filter_map(|image| page_link_from_img(image, base, config))
         .collect();
+    dedup_urls(&mut pages);
 
-    if pages.is_empty() {
-        // With scripting enabled in the HTML parser, noscript bodies are text.
-        // Parse only the reader's own fallback as HTML to recover its images.
-        let fallback =
-            Selector::parse(&format!("{READER_SELECTOR} noscript")).expect("static CSS selector");
-        let images = Selector::parse(READER_IMAGE_SELECTOR).expect("static CSS selector");
-        for element in document.select(&fallback) {
-            let fragment = Html::parse_fragment(&element.text().collect::<String>());
-            pages.extend(
-                fragment
-                    .select(&images)
-                    .filter_map(|image| page_link_from_img(image, base, config)),
-            );
+    // Some MangaStream themes (e.g. LELManga) SSR-preload a single resized page
+    // outside `<noscript>` while placing the full-resolution page list inside
+    // reader-scoped `<noscript>` and/or static `ts_reader.run` JSON. Prefer the
+    // richer full page list when available (without executing any scripts).
+    let fallback =
+        Selector::parse(&format!("{READER_SELECTOR} noscript")).expect("static CSS selector");
+    let images = Selector::parse(READER_IMAGE_SELECTOR).expect("static CSS selector");
+    let mut noscript_pages = Vec::new();
+    for element in document.select(&fallback) {
+        let fragment = Html::parse_fragment(&element.text().collect::<String>());
+        noscript_pages.extend(
+            fragment
+                .select(&images)
+                .filter_map(|image| page_link_from_img(image, base, config)),
+        );
+    }
+    dedup_urls(&mut noscript_pages);
+    if noscript_pages.len() > pages.len() {
+        pages = noscript_pages;
+    }
+
+    let scripts = Selector::parse("script").expect("static CSS selector");
+    for script in document.select(&scripts) {
+        let text = script.text().collect::<String>();
+        let mut ts_pages: Vec<Url> = extract_ts_reader_images(&text)
+            .into_iter()
+            .filter_map(|raw| allowed_page_url(base, &raw, config))
+            .collect();
+        dedup_urls(&mut ts_pages);
+        if ts_pages.len() > pages.len() {
+            pages = ts_pages;
+            break;
         }
     }
 
-    if pages.is_empty() {
-        let scripts = Selector::parse("script").expect("static CSS selector");
-        for script in document.select(&scripts) {
-            let text = script.text().collect::<String>();
-            for raw in extract_ts_reader_images(&text) {
-                if let Some(url) = allowed_page_url(base, &raw, config) {
-                    pages.push(url);
-                }
-            }
-            if !pages.is_empty() {
-                break;
-            }
-        }
-    }
-
-    let mut seen = HashSet::new();
-    pages.retain(|url| seen.insert(url.clone()));
     ensure!(!pages.is_empty(), "no static {} pages found", config.name);
     Ok(pages)
+}
+
+fn dedup_urls(urls: &mut Vec<Url>) {
+    let mut seen = HashSet::new();
+    urls.retain(|url| seen.insert(url.clone()));
 }
 
 #[derive(Deserialize)]
@@ -516,8 +600,13 @@ fn allowed_page_url(base: &Url, raw: &str, config: &SiteConfig) -> Option<Url> {
         return None;
     }
     let host = url.host_str()?;
-    let allowed =
-        url.origin() == base.origin() || host == config.host || config.image_hosts.contains(&host);
+    let allowed = url.origin() == base.origin()
+        || host == config.host
+        || config.image_hosts.contains(&host)
+        || config
+            .image_host_suffixes
+            .iter()
+            .any(|suffix| host.ends_with(suffix));
     allowed.then_some(url)
 }
 
@@ -553,8 +642,10 @@ mod tests {
         host: "comics.example",
         series_prefix: "/manga/",
         list_path: "/manga/list-mode/",
+        search_strategy: SearchStrategy::WpSearch,
         chapter_selector: DEFAULT_CHAPTER_SELECTOR,
         image_hosts: &["pages.example"],
+        image_host_suffixes: &[],
         exclude_path_substrings: &["00-FL-creds"],
     };
 
@@ -734,6 +825,31 @@ mod tests {
             "https://rackusreads.com.example/sample-chapter-1/"
         )?)
         .is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn mangastream_prefers_full_noscript_list_over_single_ssr_preview() -> Result<()> {
+        let base = Url::parse("https://comics.example/chapter-1/")?;
+        let html = r#"
+            <div id="readerarea">
+              <img class="ts-main-image lm-ssr" src="https://comics.example/001-w900.webp">
+              <noscript>
+                <p><img src="https://comics.example/001.webp"></p>
+                <p><img src="https://comics.example/002.webp"></p>
+                <p><img src="https://comics.example/003.webp"></p>
+              </noscript>
+            </div>
+        "#;
+        let images = parse_pages(html, &base, &TEST_CONFIG)?;
+        assert_eq!(
+            images.iter().map(Url::as_str).collect::<Vec<_>>(),
+            [
+                "https://comics.example/001.webp",
+                "https://comics.example/002.webp",
+                "https://comics.example/003.webp",
+            ]
+        );
         Ok(())
     }
 }

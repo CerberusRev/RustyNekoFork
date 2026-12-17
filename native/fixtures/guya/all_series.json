@@ -1,0 +1,14 @@
+{
+  "Clockwork Atelier": {
+    "slug": "clockwork-atelier",
+    "cover": "/media/manga/clockwork-atelier/volume_covers/1/cover.png"
+  },
+  "Starlight Harbor": {
+    "slug": "starlight-harbor",
+    "cover": "https://other.example/offsite.png"
+  },
+  "Invalid Escape": {
+    "slug": "../escape",
+    "cover": "/media/manga/escape/cover.png"
+  }
+}
