@@ -252,5 +252,5 @@ cargo clean --profile dev
 
 - **Desktop module size**: `gui.rs` contains UI state, rendering, and worker
   dispatch. Keep behavior covered as those responsibilities are extracted.
-- **Download pipeline**: Page transfer and archive publication share common
-  helpers. Some connector-specific paths still duplicate orchestration.
+- **Provider configuration**: Cover rules and delay settings remain distributed
+  across the frontends. Preserve profile and API compatibility when consolidating them.

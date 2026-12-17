@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Phase 1 is complete. Phase 2 has started on a separate branch.** The main artifacts contain the registry refactor. The shared search changes are on `refactor/shared-search`. Verify current refs and PR status before continuing.
+**Phase 2 is in progress on main.** Shared search, chapter listing and page resolution have merged. Resume from the current fork main. The next work is provider metadata, covers and delay settings.
 
 ## Recover the exact working state
 
@@ -8,27 +8,27 @@
 | --- | --- |
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Initial fork base | [upstream at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
-| Working branch | [refactor/shared-search](https://github.com/CerberusRev/RustyNekoFork/tree/refactor/shared-search) |
-| Provider code | [c03bce9](https://github.com/CerberusRev/RustyNekoFork/commit/c03bce98cfe217a6e9afed28f6100011dcbd5666) |
-| Integration | [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) merged as `84c002f`. The workflow fix followed at `3b1c1f2`. |
+| Working branch | [main](https://github.com/CerberusRev/RustyNekoFork/tree/main) |
+| Last tested application code | [ade8e41](https://github.com/CerberusRev/RustyNekoFork/commit/ade8e4195f7fc51e771a7f4559d63d6b0d58a8b4) |
+| Integration | [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) registered the sources. PRs #2 and #3 moved their shared operations into Rust modules. |
 | Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Fetched as `upstream` locally. Both main branches matched at `1c69000` during setup. |
 
 Use GitHub as the durable record. If a checkout exists, inspect it first. Preserve uncommitted work. For a fresh checkout use the following command.
 
 ```sh
-git clone --branch refactor/shared-search https://github.com/CerberusRev/RustyNekoFork.git
+git clone --branch main https://github.com/CerberusRev/RustyNekoFork.git
 cd RustyNekoFork
 ```
 
-Run these in the repository root. If the branch has since merged, inspect the fork’s current main and PR history before resuming. Read this handoff from the latest main branch.
+Run these in the repository root. Read this handoff from the latest main branch.
 
 ```sh
 git status -sb
 git remote -v
 git fetch origin
 git log -5 --oneline --decorate
-git diff --stat origin/main...origin/refactor/shared-search
-git ls-remote origin refs/heads/main refs/heads/refactor/shared-search
+git diff --stat origin/main...HEAD
+git ls-remote origin refs/heads/main
 ```
 
 Read [AGENTS.md](../AGENTS.md) for project invariants, [the workflow](../.github/workflows/rust-native.yml) for actual CI behavior and [the registry](../native/src/provider.rs) for the current implementation. A previous GitHub 403 was resolved by granting the connector access to this fork. The subsequent push succeeded.
@@ -45,7 +45,7 @@ Build on RustyNeko. Keep the separate Slint rewrite paused and retain the RustyN
 - `bookmark_import.rs` and `mihon.rs` share provider metadata. Preserve special cases such as MangaDex UUIDs and MangaDot numeric keys, the legacy connector name and both accepted hosts.
 - Tests cover registry consistency, aliases, dashboard options and API versus persisted fields. Connector guidance in AGENTS.md was updated.
 
-**Remaining limitation.** Registration covers metadata. Search, chapter listing, page retrieval, download orchestration and delay settings still contain provider-specific branches. No new websites were added. No converter has been built.
+Website coverage remains at four. No TypeScript converter has been built.
 
 ## Phase 1 checkpoint
 
@@ -83,15 +83,19 @@ git diff --check
 
 Keep test profiles isolated. Desktop initialization can persist bookmarks. Never run tests against a real library or profile. Keep live tests opt-in and use temporary download destinations.
 
-## Phase 2 implementation plan
+## Phase 2 checkpoint
 
-Shared search is implemented in [the search branch](https://github.com/CerberusRev/RustyNekoFork/tree/refactor/shared-search) at `71e397c`. [Branch CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49955584134) passed 192 Windows tests with 3 ignored and 113 Linux headless tests. The same counts passed locally on Linux. The new `native/src/search.rs` owns provider dispatch and result normalization. The frontends own pacing and presentation. The server validates source IDs and suppresses MangaDex covers.
+- [PR #2](https://github.com/CerberusRev/RustyNekoFork/pull/2) merged as `b5fac3d`. [Search checks](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49958785081) passed. [search.rs](../native/src/search.rs) normalizes results. The frontends retain pacing and presentation.
+- [PR #3](https://github.com/CerberusRev/RustyNekoFork/pull/3) merged as `ade8e41`. [PR checks](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49959750905) passed with 201 Windows desktop tests, 3 ignored and 119 Linux headless tests. Local Linux desktop and headless tests matched those counts. The [main build](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49960218394) holds the build artifacts.
+- [chapters.rs](../native/src/chapters.rs) ties series IDs to validated URLs. Preserve chapter order, MangaDot addition dates, MangaDex language filtering, scanlation credits and the desktop readable-date fallback.
+- [pages.rs](../native/src/pages.rs) validates chapter URLs, resolves images and supplies desktop and CLI transfer settings. The server checks chapter IDs before staging, enforces address and size restrictions, and tracks shutdown and progress. Keep its fetch protections intact.
+- Offline tests cover HTML parsing, gzip, page order, source pacing, credits, progress, completion markers and preserving an existing CBZ after failure. No live provider or handheld verification was performed during this milestone.
 
-Review the [search diff](https://github.com/CerberusRev/RustyNekoFork/compare/main...refactor/shared-search) and verify integration with the updated main workflow before merging it. Keep publication off. Use the merged search base for the next change. Start with offline chapter-list fixtures that capture ordering, stable IDs, dates and MangaDex language handling.
+### Next actions
 
-Next, migrate metadata, chapter enumeration, cover handling, page resolution and downloads incrementally. Preserve per-source request pacing, retries, language selection, timestamps, chapter markers, cancellation and progress. Keep strict HTTPS and host validation, redirect and private-address protections, challenge detection, and MangaDex cover suppression on the web dashboard. Preserve validated temporary CBZ publication and existing library paths.
-
-A useful completion test is to add a fixture-backed provider through a module and one registry entry, without editing three frontend dispatch tables. Verify existing IDs, defaults, old bookmarks, imports and both feature configurations after each step.
+1. Inventory the desktop cover cache and AniList fallback, the headless cover proxy and its host allowlists. Move source-specific policy into shared provider metadata. Retain strict HTTPS validation and the prohibition on sending MangaDex artwork to the dashboard. Add fixtures for blocked and allowed URLs.
+2. Consolidate delay settings without breaking saved profiles, environment variables or the existing settings API. Preserve distinct desktop, CLI and headless delays and the first-page rules.
+3. Prove the extension path with a fixture-backed provider. Aim for one provider module and one registry entry without new frontend dispatch branches. The current typed operations still match on the four sources inside each shared module. Keep the fixture out of production lists and test both feature configurations.
 
 ## Subsequent milestones
 
