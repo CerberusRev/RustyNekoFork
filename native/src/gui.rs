@@ -1,8 +1,6 @@
 use crate::connector;
 use crate::locale::{localized_format, set_language, text, Language};
 use crate::mangadex;
-use crate::mangadot;
-use crate::mangapill;
 use crate::provider::{decode_saved_series, Provider};
 use crate::reader::{
     natural_cmp, FitMode, ProgressStore, ReaderState, ReadingDirection, ReadingMode,
@@ -7556,10 +7554,14 @@ struct ImagePageDownload<'a> {
     series_title: &'a str,
     chapter_title: &'a str,
     chapter_id: &'a str,
-    provider_id: &'a str,
     export_cbz: bool,
-    request_delay_ms: u64,
-    referer: &'a str,
+    options: crate::downloader::DownloadOptions<'a>,
+    mangadex_credit: Option<MangaDexCredit<'a>>,
+}
+
+struct MangaDexCredit<'a> {
+    group_id: Option<&'a str>,
+    group_name: Option<&'a str>,
 }
 
 async fn download_image_pages(
@@ -7574,10 +7576,9 @@ async fn download_image_pages(
         series_title,
         chapter_title,
         chapter_id,
-        provider_id,
         export_cbz,
-        request_delay_ms,
-        referer,
+        options,
+        mangadex_credit,
     } = request;
     if pages.is_empty() {
         return Err(text("Aucune page d’image trouvée", "No image pages found").into());
@@ -7599,13 +7600,6 @@ async fn download_image_pages(
         0,
         pages.len(),
     ));
-    let options = crate::downloader::DownloadOptions {
-        provider_label: provider_id,
-        referer,
-        user_agent: None,
-        delay: Duration::from_millis(request_delay_ms),
-        delay_first_page: true,
-    };
     crate::downloader::download_pages(client, pages, &directory, &options, |done, total, _| {
         let _ = tx.send(Message::DownloadProgress(
             chapter_url.to_owned(),
@@ -7615,10 +7609,33 @@ async fn download_image_pages(
     })
     .await
     .map_err(|error| error.to_string())?;
+    let mut metadata_title = None;
+    if let Some(credit) = mangadex_credit {
+        let metadata = serde_json::json!({
+            "provider": "mangadex", "chapter_id": chapter_id,
+            "scanlation_group_id": credit.group_id,
+            "scanlation_group_name": credit.group_name,
+            "credit": chapter_title,
+        });
+        tokio::fs::write(
+            directory.join(".mangadex.json"),
+            serde_json::to_vec_pretty(&metadata).map_err(|error| error.to_string())?,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        metadata_title = credit
+            .group_id
+            .map(|id| format!("{chapter_title} [MangaDex group UUID: {id}]"));
+    }
     if export_cbz {
         let archive = crate::archive::chapter_archive_path(&chapter_directory);
         crate::archive::publish_cbz(&directory, &archive, |target| {
-            crate::archive::create_cbz_from_dir(&directory, target, series_title, chapter_title)
+            crate::archive::create_cbz_from_dir(
+                &directory,
+                target,
+                series_title,
+                metadata_title.as_deref().unwrap_or(chapter_title),
+            )
         })
         .map_err(|error| error.to_string())?;
         Ok(archive)
@@ -7832,6 +7849,15 @@ fn desktop_chapter(
         scanlation_group_id,
         scanlation_group_name,
     }
+}
+
+async fn fetch_page_list(request: reqwest::RequestBuilder) -> anyhow::Result<String> {
+    let response = request
+        .send()
+        .await
+        .map_err(|e| anyhow::Error::msg(format_request_error(e)))?;
+    let response = check_http_response(response).map_err(anyhow::Error::msg)?;
+    Ok(response.text().await?)
 }
 
 async fn fetch_chapter_list(request: reqwest::RequestBuilder) -> anyhow::Result<String> {
@@ -8369,235 +8395,36 @@ async fn run_job(
                 scanlation_group_name,
             } => {
                 let u = Url::parse(&chapter).map_err(|e| e.to_string())?;
-                let saved_path = match provider {
-                    Provider::WeebCentral => {
-                        if connector::chapter_id_from_url(&u).is_none() {
-                            return Err(text(
-                                "URL de chapitre WeebCentral invalide",
-                                "Invalid WeebCentral chapter URL",
-                            )
-                            .into());
-                        }
-                        let mut images = u.clone();
-                        images
-                            .path_segments_mut()
-                            .map_err(|_| text("URL invalide", "Invalid URL").to_string())?
-                            .pop_if_empty()
-                            .push("images");
-                        images.set_query(Some(
-                            "is_prev=False&current_page=1&reading_style=long_strip",
-                        ));
-                        let response = client
-                            .get(images)
-                            .header(header::REFERER, u.as_str())
-                            .send()
-                            .await
-                            .map_err(format_request_error)?;
-                        let response = check_http_response(response)?;
-                        let body = response.text().await.map_err(|e| e.to_string())?;
-                        let urls = connector::parse_image_urls(&body, &u)
-                            .map_err(|error| error.to_string())?;
-                        let chapter_id = connector::chapter_id_from_url(&u).unwrap();
-                        let chapter_directory = crate::archive::chapter_output_directory(
-                            &output_directory,
-                            &series_title,
-                            &chapter_title,
-                            &chapter_id,
-                        );
-                        let staging = staging_tempdir(export_cbz, &output_directory)?;
-                        let dir = staging
-                            .as_ref()
-                            .map(|directory| directory.path().to_owned())
-                            .unwrap_or_else(|| chapter_directory.clone());
-                        begin_chapter_download(&dir)?;
-                        let _ = tx.send(Message::DownloadProgress(chapter.clone(), 0, urls.len()));
-                        let options = crate::downloader::DownloadOptions {
-                            provider_label: "WeebCentral",
-                            referer: u.as_str(),
-                            user_agent: None,
-                            delay: Duration::ZERO,
-                            delay_first_page: false,
-                        };
-                        crate::downloader::download_pages(
-                            client,
-                            &urls,
-                            &dir,
-                            &options,
-                            |done, total, _| {
-                                let _ = tx.send(Message::DownloadProgress(
-                                    chapter.clone(),
-                                    done,
-                                    total,
-                                ));
-                            },
-                        )
-                        .await
-                        .map_err(|e| e.to_string())?;
-                        let saved_path = if export_cbz {
-                            let output = crate::archive::chapter_archive_path(&chapter_directory);
-                            crate::archive::publish_cbz(&dir, &output, |target| {
-                                crate::archive::create_cbz_from_dir(
-                                    &dir,
-                                    target,
-                                    &series_title,
-                                    &chapter_title,
-                                )
-                            })
-                            .map_err(|e| e.to_string())?;
-                            output
-                        } else {
-                            dir.clone()
-                        };
-                        if !export_cbz {
-                            finish_chapter_download(&dir)?;
-                        }
-                        saved_path
-                    }
-                    Provider::MangaDex => {
-                        let chapter_id = provider.chapter_id_from_url(&u).ok_or_else(|| {
-                            text(
-                                "URL de chapitre MangaDex invalide",
-                                "Invalid MangaDex chapter URL",
-                            )
-                            .to_owned()
-                        })?;
-                        let pages = mangadex::chapter_pages(client, &chapter_id)
-                            .await
-                            .map_err(|error| error.to_string())?;
-                        let chapter_directory = crate::archive::chapter_output_directory(
-                            &output_directory,
-                            &series_title,
-                            &chapter_title,
-                            &chapter_id,
-                        );
-                        let staging = staging_tempdir(export_cbz, &output_directory)?;
-                        let dir = staging
-                            .as_ref()
-                            .map(|directory| directory.path().to_owned())
-                            .unwrap_or_else(|| chapter_directory.clone());
-                        begin_chapter_download(&dir)?;
-                        let _ = tx.send(Message::DownloadProgress(chapter.clone(), 0, pages.len()));
-                        let options = crate::downloader::DownloadOptions {
-                            provider_label: "MangaDex",
-                            referer: "",
-                            user_agent: Some("RustyNeko/0.1 (native manga client)"),
-                            delay: Duration::from_millis(mangadex_page_ms),
-                            delay_first_page: true,
-                        };
-                        crate::downloader::download_pages(
-                            client,
-                            &pages,
-                            &dir,
-                            &options,
-                            |done, total, _| {
-                                let _ = tx.send(Message::DownloadProgress(
-                                    chapter.clone(),
-                                    done,
-                                    total,
-                                ));
-                            },
-                        )
-                        .await
-                        .map_err(|error| error.to_string())?;
-                        let metadata = serde_json::json!({
-                            "provider": "mangadex",
-                            "chapter_id": &chapter_id,
-                            "scanlation_group_id": &scanlation_group_id,
-                            "scanlation_group_name": &scanlation_group_name,
-                            "credit": &chapter_title,
-                        });
-                        tokio::fs::write(
-                            dir.join(".mangadex.json"),
-                            serde_json::to_vec_pretty(&metadata)
-                                .map_err(|error| error.to_string())?,
-                        )
-                        .await
-                        .map_err(|error| error.to_string())?;
-                        let saved_path = if export_cbz {
-                            let output = crate::archive::chapter_archive_path(&chapter_directory);
-                            let metadata_title = scanlation_group_id
-                                .as_deref()
-                                .map(|group_id| {
-                                    format!("{chapter_title} [MangaDex group UUID: {group_id}]")
-                                })
-                                .unwrap_or_else(|| chapter_title.clone());
-                            crate::archive::publish_cbz(&dir, &output, |target| {
-                                crate::archive::create_cbz_from_dir(
-                                    &dir,
-                                    target,
-                                    &series_title,
-                                    &metadata_title,
-                                )
-                            })
-                            .map_err(|error| error.to_string())?;
-                            output
-                        } else {
-                            dir.clone()
-                        };
-                        if !export_cbz {
-                            finish_chapter_download(&dir)?;
-                        }
-                        saved_path
-                    }
-                    Provider::MangaPill => {
-                        let chapter_id = provider.chapter_id_from_url(&u).ok_or_else(|| {
-                            text(
-                                "URL de chapitre MangaPill invalide",
-                                "Invalid MangaPill chapter URL",
-                            )
-                            .to_owned()
-                        })?;
-                        let pages = mangapill::page_urls(client, u.as_str())
-                            .await
-                            .map_err(|error| error.to_string())?;
-                        download_image_pages(
-                            client,
-                            tx,
-                            ImagePageDownload {
-                                chapter_url: &chapter,
-                                pages: &pages,
-                                output_directory: &output_directory,
-                                series_title: &series_title,
-                                chapter_title: &chapter_title,
-                                chapter_id: &chapter_id,
-                                provider_id: provider.id(),
-                                export_cbz,
-                                request_delay_ms: request_delay_ms.max(900),
-                                referer: u.as_str(),
-                            },
-                        )
-                        .await?
-                    }
-                    Provider::MangaDot => {
-                        let chapter_id = provider.chapter_id_from_url(&u).ok_or_else(|| {
-                            text(
-                                "URL de chapitre MangaDot invalide",
-                                "Invalid MangaDot chapter URL",
-                            )
-                            .to_owned()
-                        })?;
-                        let pages = mangadot::page_urls(client, u.as_str())
-                            .await
-                            .map_err(|error| error.to_string())?;
-                        download_image_pages(
-                            client,
-                            tx,
-                            ImagePageDownload {
-                                chapter_url: &chapter,
-                                pages: &pages,
-                                output_directory: &output_directory,
-                                series_title: &series_title,
-                                chapter_title: &chapter_title,
-                                chapter_id: &chapter_id,
-                                provider_id: provider.id(),
-                                export_cbz,
-                                request_delay_ms: request_delay_ms.max(900),
-                                referer: u.as_str(),
-                            },
-                        )
-                        .await?
-                    }
-                };
+                let source = provider.chapter(&u).ok_or_else(|| {
+                    localized_format!(
+                        "URL de chapitre {} invalide",
+                        "Invalid {} chapter URL",
+                        provider.label()
+                    )
+                })?;
+                let pages = source
+                    .page_urls(client, fetch_page_list)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                let saved_path = download_image_pages(
+                    client,
+                    tx,
+                    ImagePageDownload {
+                        chapter_url: &chapter,
+                        pages: &pages,
+                        output_directory: &output_directory,
+                        series_title: &series_title,
+                        chapter_title: &chapter_title,
+                        chapter_id: source.id(),
+                        export_cbz,
+                        options: source.desktop_options(request_delay_ms, mangadex_page_ms),
+                        mangadex_credit: (provider == Provider::MangaDex).then_some(MangaDexCredit {
+                            group_id: scanlation_group_id.as_deref(),
+                            group_name: scanlation_group_name.as_deref(),
+                        }),
+                    },
+                )
+                .await?;
                 Ok(Message::Downloaded {
                     path: saved_path.display().to_string(),
                     chapter_url: chapter,
@@ -8613,6 +8440,76 @@ async fn run_job(
 #[cfg(test)]
 mod download_detection_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn shared_download_preserves_progress_credit_and_archive_on_failure() {
+        use std::io::Read;
+        let (base, server) = crate::tests::page_server().await;
+        let client = Client::builder().no_proxy().build().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let chapter =
+            Url::parse("https://mangadex.org/chapter/801513ba-a712-498c-8f57-cae55b38cc92")
+                .unwrap();
+        let source = Provider::MangaDex.chapter(&chapter).unwrap();
+        let page = base.join("page.png").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let tx = NotifySender { tx, ctx: None };
+        let download = async |pages: &[Url], export_cbz| {
+            download_image_pages(
+                &client,
+                &tx,
+                ImagePageDownload {
+                    chapter_url: chapter.as_str(),
+                    pages,
+                    output_directory: root.path(),
+                    series_title: "Example",
+                    chapter_title: "Chapter 1",
+                    chapter_id: source.id(),
+                    options: source.desktop_options(900, 0),
+                    export_cbz,
+                    mangadex_credit: Some(MangaDexCredit {
+                        group_id: Some("fixture-group"),
+                        group_name: Some("Team"),
+                    }),
+                },
+            )
+            .await
+        };
+        let archive = download(&[page.clone(), page.clone()], true).await.unwrap();
+        let progress: Vec<_> = rx
+            .try_iter()
+            .map(|event| match event {
+                Message::DownloadProgress(url, done, total) => {
+                    assert_eq!(url, chapter.as_str());
+                    (done, total)
+                }
+                _ => panic!("unexpected event"),
+            })
+            .collect();
+        assert_eq!(progress, [(0, 2), (1, 2), (2, 2)]);
+        let original = std::fs::read(&archive).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&original)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("ComicInfo.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("fixture-group"));
+        assert!(
+            download(&[page.clone(), base.join("missing.png").unwrap()], true)
+                .await
+                .is_err()
+        );
+        assert_eq!(std::fs::read(archive).unwrap(), original);
+        let folder = download(&[page], false).await.unwrap();
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(folder.join(".mangadex.json")).unwrap()).unwrap();
+        assert_eq!(metadata["scanlation_group_name"], "Team");
+        assert_eq!(metadata["chapter_id"], source.id());
+        assert!(folder.join(".complete").exists());
+        assert!(!folder.join(".in-progress").exists());
+        server.abort();
+    }
 
     #[test]
     fn desktop_uses_readable_date_and_keeps_scanlation_credit() {

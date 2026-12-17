@@ -4,7 +4,7 @@
 //! `headless::serve("127.0.0.1:8765".parse()?).await` from a Tokio runtime.
 
 use crate::provider::{decode_saved_series, Provider};
-use crate::{chapters::RemoteChapter, connector, mangadex, mangadot};
+use crate::{chapters::RemoteChapter, connector};
 use anyhow::{bail, Context, Result};
 use axum::{
     body::Bytes,
@@ -3168,150 +3168,31 @@ async fn finalize_chapter_download(params: FinalizeDownload<'_>) -> Result<Compl
 async fn download_chapter_inner(
     state: &AppState,
     target_dir: &Path,
-    chapter: &RemoteChapter,
+    remote: &RemoteChapter,
     provider: Provider,
     series_title: &str,
 ) -> Result<CompletedDownloadInfo> {
+    let source = provider
+        .chapter(&remote.url)
+        .context("invalid chapter URL")?;
+    anyhow::ensure!(
+        source.id() == remote.id
+            || (provider == Provider::MangaDex && source.id().eq_ignore_ascii_case(&remote.id)),
+        "chapter URL and identifier disagree"
+    );
     if provider == Provider::MangaDex {
-        return download_mangadex_chapter(state, target_dir, chapter, series_title).await;
+        anyhow::ensure!(
+            remote.mangadex.is_some(),
+            "MangaDex chapter metadata missing"
+        );
     }
-    if provider == Provider::MangaPill {
-        return download_mangapill_chapter(state, target_dir, chapter, series_title).await;
-    }
-    if provider == Provider::MangaDot {
-        return download_mangadot_chapter(state, target_dir, chapter, series_title).await;
-    }
-    let chapter_url = &chapter.url;
     tokio::time::sleep(provider_delay(state, provider).await).await;
-    let mut images_url = chapter_url.clone();
-    images_url
-        .path_segments_mut()
-        .map_err(|_| anyhow::anyhow!("invalid chapter URL"))?
-        .pop_if_empty()
-        .push("images");
-    images_url.set_query(Some(
-        "is_prev=False&current_page=1&reading_style=long_strip",
-    ));
-    let response = state
-        .client
-        .get(images_url)
-        .header(header::REFERER, chapter_url.as_str())
-        .header("hx-request", "true")
-        .send()
-        .await?
-        .error_for_status()?;
-    let body = response.text().await?;
-    let image_urls = connector::parse_image_urls(&body, chapter_url)?;
-    anyhow::ensure!(
-        image_urls.len() <= MAX_PAGES_PER_CHAPTER,
-        "{} chapter has too many pages ({})",
-        provider.label(),
-        image_urls.len()
-    );
-
-    let export_cbz = state.settings.lock().await.export_cbz;
-    let final_directory = chapter_directory(target_dir, series_title, &chapter.title, &chapter.id);
-    let staging = staging_tempdir_for(export_cbz, &state.config.staging_dir)?;
-    let chapter_dir = staging
-        .as_ref()
-        .map(|directory| directory.path().to_owned())
-        .unwrap_or_else(|| final_directory.clone());
-    fs::create_dir_all(&chapter_dir)
-        .with_context(|| format!("create {}", chapter_dir.display()))?;
-    if !export_cbz {
-        let _ = tokio::fs::remove_file(chapter_dir.join(".complete")).await;
-    }
-    tokio::fs::write(chapter_dir.join(".in-progress"), b"downloading").await?;
-    let mut total_bytes: u64 = 0;
-    for (index, image_url) in image_urls.iter().enumerate() {
-        if state.shutdown.load(Ordering::Acquire) {
-            bail!("shutting down");
-        }
-        tokio::time::sleep(provider_delay(state, provider).await).await;
-        let (bytes, extension) =
-            fetch_page_bytes(state, image_url, chapter_url.as_str(), provider, index).await?;
-        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
-        let page_path = chapter_dir.join(format!("{:03}.{extension}", index + 1));
-        tokio::fs::write(&page_path, &bytes)
-            .await
-            .with_context(|| format!("write {}", page_path.display()))?;
-        update_download_progress(
-            state,
-            series_title,
-            &chapter.title,
-            index + 1,
-            image_urls.len(),
-        )
-        .await;
-    }
-    finalize_chapter_download(FinalizeDownload {
-        export_cbz,
-        chapter_dir: &chapter_dir,
-        final_directory,
-        series_title,
-        chapter,
-        pages: image_urls.len(),
-        total_bytes,
-    })
-    .await
-}
-
-async fn download_mangapill_chapter(
-    state: &AppState,
-    target_dir: &Path,
-    remote: &RemoteChapter,
-    series_title: &str,
-) -> Result<CompletedDownloadInfo> {
-    let chapter_url = &remote.url;
-    tokio::time::sleep(provider_delay(state, Provider::MangaPill).await).await;
-    let page_urls = crate::mangapill::page_urls(&state.client, chapter_url.as_str()).await?;
-    anyhow::ensure!(
-        !page_urls.is_empty(),
-        "MangaPill chapter has no page images"
-    );
-    download_resolved_pages(
-        state,
-        target_dir,
-        remote,
-        series_title,
-        &page_urls,
-        chapter_url,
-        Provider::MangaPill,
-    )
-    .await
-}
-
-async fn download_mangadot_chapter(
-    state: &AppState,
-    target_dir: &Path,
-    remote: &RemoteChapter,
-    series_title: &str,
-) -> Result<CompletedDownloadInfo> {
-    let chapter_url = &remote.url;
-    tokio::time::sleep(provider_delay(state, Provider::MangaDot).await).await;
-    let page_urls = mangadot::page_urls(&state.client, chapter_url.as_str()).await?;
-    anyhow::ensure!(!page_urls.is_empty(), "MangaDot chapter has no page images");
-    download_resolved_pages(
-        state,
-        target_dir,
-        remote,
-        series_title,
-        &page_urls,
-        chapter_url,
-        Provider::MangaDot,
-    )
-    .await
-}
-
-async fn download_resolved_pages(
-    state: &AppState,
-    target_dir: &Path,
-    remote: &RemoteChapter,
-    series_title: &str,
-    page_urls: &[Url],
-    referer: &Url,
-    provider: Provider,
-) -> Result<CompletedDownloadInfo> {
+    let page_urls = source
+        .page_urls(&state.client, |request| {
+            crate::chapters::fetch_text(request.header("hx-request", "true"))
+        })
+        .await?;
+    let referer = source.referer();
     anyhow::ensure!(
         page_urls.len() <= MAX_PAGES_PER_CHAPTER,
         "{} chapter has too many pages ({})",
@@ -3331,15 +3212,23 @@ async fn download_resolved_pages(
         let _ = tokio::fs::remove_file(chapter_dir.join(".complete")).await;
     }
     tokio::fs::write(chapter_dir.join(".in-progress"), b"downloading").await?;
-    let delay = provider_delay(state, provider).await;
+    // These two sources snapshot the delay per chapter. The others read live settings.
+    let fixed_delay = match provider {
+        Provider::MangaPill | Provider::MangaDot => Some(provider_delay(state, provider).await),
+        _ => None,
+    };
     let mut total_bytes: u64 = 0;
     for (index, page_url) in page_urls.iter().enumerate() {
         if state.shutdown.load(Ordering::Acquire) {
             bail!("shutting down");
         }
+        let delay = match fixed_delay {
+            Some(delay) => delay,
+            None => provider_delay(state, provider).await,
+        };
         tokio::time::sleep(delay).await;
         let (bytes, extension) =
-            fetch_page_bytes(state, page_url, referer.as_str(), provider, index).await?;
+            fetch_page_bytes(state, page_url, referer, provider, index).await?;
         total_bytes = total_bytes.saturating_add(bytes.len() as u64);
         let page_path = chapter_dir.join(format!("{:03}.{extension}", index + 1));
         tokio::fs::write(&page_path, &bytes)
@@ -3370,72 +3259,6 @@ async fn download_resolved_pages(
 /// Per-connector pacing, mirroring the desktop defaults and safety floors.
 async fn provider_delay(state: &AppState, provider: Provider) -> Duration {
     Duration::from_millis(state.settings.lock().await.delay_for(provider))
-}
-
-async fn download_mangadex_chapter(
-    state: &AppState,
-    target_dir: &Path,
-    remote: &RemoteChapter,
-    series_title: &str,
-) -> Result<CompletedDownloadInfo> {
-    let chapter = remote
-        .mangadex
-        .as_ref()
-        .context("MangaDex chapter metadata missing")?;
-    tokio::time::sleep(provider_delay(state, Provider::MangaDex).await).await;
-    let pages = mangadex::chapter_pages(&state.client, &chapter.id).await?;
-    anyhow::ensure!(!pages.is_empty(), "MangaDex chapter has no pages");
-    anyhow::ensure!(
-        pages.len() <= MAX_PAGES_PER_CHAPTER,
-        "MangaDex chapter has too many pages ({})",
-        pages.len()
-    );
-    let export_cbz = state.settings.lock().await.export_cbz;
-    let final_directory = chapter_directory(target_dir, series_title, &remote.title, &chapter.id);
-    let staging = staging_tempdir_for(export_cbz, &state.config.staging_dir)?;
-    let chapter_dir = staging
-        .as_ref()
-        .map(|directory| directory.path().to_owned())
-        .unwrap_or_else(|| final_directory.clone());
-    fs::create_dir_all(&chapter_dir)
-        .with_context(|| format!("create {}", chapter_dir.display()))?;
-    if !export_cbz {
-        let _ = tokio::fs::remove_file(chapter_dir.join(".complete")).await;
-    }
-    tokio::fs::write(chapter_dir.join(".in-progress"), b"downloading").await?;
-    let mut total_bytes: u64 = 0;
-    for (index, page_url) in pages.iter().enumerate() {
-        if state.shutdown.load(Ordering::Acquire) {
-            bail!("shutting down");
-        }
-        tokio::time::sleep(provider_delay(state, Provider::MangaDex).await).await;
-        let (bytes, extension) = fetch_page_bytes(
-            state,
-            page_url,
-            "https://mangadex.org/",
-            Provider::MangaDex,
-            index,
-        )
-        .await?;
-        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
-        tokio::fs::write(
-            chapter_dir.join(format!("{:03}.{extension}", index + 1)),
-            &bytes,
-        )
-        .await
-        .with_context(|| format!("write MangaDex page {}", index + 1))?;
-        update_download_progress(state, series_title, &remote.title, index + 1, pages.len()).await;
-    }
-    finalize_chapter_download(FinalizeDownload {
-        export_cbz,
-        chapter_dir: &chapter_dir,
-        final_directory,
-        series_title,
-        chapter: remote,
-        pages: pages.len(),
-        total_bytes,
-    })
-    .await
 }
 
 fn env_u64(name: &str, default: u64) -> u64 {
@@ -4896,6 +4719,19 @@ mod auth_tests {
         assert!(validate_auth_config(Some("bad token;with cold"), loopback).is_err());
         assert!(validate_auth_config(Some("short"), public).is_ok());
         assert!(validate_auth_config(Some("0123456789abcdef0123456789abcdef"), public).is_ok());
+    }
+
+    #[tokio::test]
+    async fn mismatched_chapter_is_rejected_before_download_or_staging() {
+        let state = test_state(None);
+        let root = tempfile::tempdir().unwrap();
+        let mut remote = remote_chapter("ABC");
+        remote.id = "DEF".into();
+        let result =
+            download_chapter_inner(&state, root.path(), &remote, Provider::WeebCentral, "Test")
+                .await;
+        assert!(result.err().unwrap().to_string().contains("disagree"));
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
     }
 
     fn remote_chapter(id: &str) -> RemoteChapter {
