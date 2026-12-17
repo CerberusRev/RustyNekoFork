@@ -69,3 +69,12 @@ LianScans and Stray Fansub use the three default CSS methods and have no site-sp
 The LianScans homepage attributes the site-wide image outage to its image host going offline on July 24, 2026. The operator says they are on hiatus and gives no restoration date. This explains why multiple reader image URLs returned placeholders during the December check. [LianScans homepage notice](https://www.lianscans.com/)
 
 A synthetic offline fixture covers the reader fallback. Keep conversion as a development-time option if more sites demonstrate the same template behavior in fixtures.
+
+## Atsu live check, 2026-12-17 UTC
+
+Atsu uses a JSON API for catalog search, chapter listings and reader manifests. The pinned HaruNeko connector refers to the site as Atsumaru. [Pinned Atsumaru connector](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/Atsumaru.ts)
+
+- A public title query with `query_by=title` returned two results for *Witch Hat Atelier*, including the series in the upstream fixture. The series response listed 242 entries across 139 chapter numbers. The chapter 99 manifest returned 17 AVIF paths in page order. [Series](https://atsu.moe/manga/2VgNt) · [Reader](https://atsu.moe/read/2VgNt/prIIkU)
+- The initial Python probe received HTTP 403 on the same-origin path and HTTP 403 with Cloudflare error 1010 from the image CDN. A follow-up `reqwest` probe using the app-identifying `RustyNeko` User-Agent (`RustyNeko/0.1.0`) received HTTP 200 and downloaded all 17 AVIF pages into a valid CBZ archive.
+
+The test-only prototype was superseded by the production connector in [PR #7](https://github.com/CerberusRev/RustyNekoFork/pull/7) (merged at `139f590`). The native implementation maps catalog and chapter responses to RustyNeko's shared types, preserves chapter editions and manifest page order, validates that every page path belongs to the requested chapter on the fixed CDN, and preserves AVIF pages in CBZ archives (the built-in desktop reader currently lacks AVIF decoding). [Provider](../native/src/atsu.rs) · [Fixtures](../native/fixtures/atsu)
