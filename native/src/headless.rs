@@ -1546,7 +1546,11 @@ async fn get_cover(
         return cover_response(bytes, if_none_match.as_deref());
     }
     tokio::time::sleep(provider_delay(&state, provider).await).await;
-    let response = match state.cover_client.get(cover_url).send().await {
+    let mut request = state.cover_client.get(cover_url);
+    if let Some(user_agent) = provider.pacing().headless_image_user_agent {
+        request = request.header(header::USER_AGENT, user_agent);
+    }
+    let response = match request.send().await {
         Ok(response) if response.status().is_success() => response,
         _ => return (StatusCode::BAD_GATEWAY, "cover source unavailable").into_response(),
     };
@@ -2943,13 +2947,14 @@ async fn fetch_page_bytes(
     index: usize,
 ) -> Result<(Vec<u8>, &'static str)> {
     validate_remote_fetch_url(url)?;
-    let mut response = state
+    let mut request = state
         .client
         .get(url.clone())
-        .header(header::REFERER, referer)
-        .send()
-        .await?
-        .error_for_status()?;
+        .header(header::REFERER, referer);
+    if let Some(user_agent) = provider.pacing().headless_image_user_agent {
+        request = request.header(header::USER_AGENT, user_agent);
+    }
+    let mut response = request.send().await?.error_for_status()?;
     validate_remote_fetch_url(response.url())?;
     if let Some(length) = response.content_length() {
         anyhow::ensure!(

@@ -7,8 +7,8 @@ See [fork builds](https://github.com/CerberusRev/RustyNekoFork/actions), [develo
 
 RustyNeko is a native Rust rewrite of the manga library manager and downloader
 inspired by **[HakuNeko](https://github.com/manga-download/hakuneko)**.
-The desktop app, CLI, and headless server share five manga connectors.
-WeebCentral is the default, with MangaDex, MangaPill, MangaDot, and Flame Comics also
+The desktop app, CLI, and headless server share six manga connectors.
+WeebCentral is the default, with MangaDex, MangaPill, MangaDot, Flame Comics, and Atsu also
 available. **Agents can control RustyNeko** through the CLI or the headless
 HTTP API.
 
@@ -20,6 +20,17 @@ Paste `https://flamecomics.xyz/` into desktop or dashboard search for a combined
 rustyneko search --provider flamecomics "Omniscient Reader"
 rustyneko chapters --provider flamecomics https://flamecomics.xyz/series/2
 ```
+
+### Atsu
+
+Choose **Atsu** in desktop or dashboard search to look up a title. Series links use `https://atsu.moe/manga/<id>`, and reader links use `https://atsu.moe/read/<series-id>/<chapter-id>`.
+
+```sh
+rustyneko search --provider atsu "Witch Hat Atelier"
+rustyneko chapters --provider atsu https://atsu.moe/manga/2VgNt
+```
+
+RustyNeko preserves Atsu's AVIF pages in CBZ archives. Opening those pages requires an AVIF-capable reader. The connector uses the public Atsu JSON routes identified by HaruNeko. [Pinned Atsumaru connector](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/Atsumaru.ts)
 
 ## Inspiration & Credits
 
@@ -47,7 +58,7 @@ cargo run -p rustyneko -- read "mangas/20th Century Boys/Chapter 1.cbz"
   carousels. Each carousel has its own refresh button and cached results.
 - **Chapters** — The sort button cycles through connector order, reverse
   connector order, A–Z, and Z–A. The list shows publication dates from
-  WeebCentral, MangaDex and Flame Comics and the date added on MangaDot when available.
+  WeebCentral, MangaDex and Flame Comics and the date added on MangaDot and Atsu when available.
   MangaDex chapters default to English. Choose another available filter in
   Settings. Scanlation group names appear in the chapter list and CBZ metadata.
 - **Settings and reader** — English is the default, with French available in

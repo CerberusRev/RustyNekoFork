@@ -1,0 +1,10 @@
+{
+  "readChapter": {
+    "id": "ch_2",
+    "scanlationMangaId": "group1",
+    "pages": [
+      {"image": "/static/pages/group1/ch_2/10.avif", "number": 1},
+      {"image": "/static/pages/group1/ch_2/2.avif", "number": 2}
+    ]
+  }
+}
