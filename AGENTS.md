@@ -110,6 +110,8 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 | `main.rs` | CLI entrypoint (`clap`), `reqwest` client setup, dispatches `ui`, `read`, `headless`, `search`, `chapters`, `download`, `import-tachibk`. |
 | `provider.rs` | `Provider` enum (`WeebCentral`, `MangaDex`, `MangaPill`, `MangaDot`), strict HTTPS series/chapter URL validation, chapter markers. |
 | `search.rs` | Shared `Provider::search` dispatch and `SearchHit` conversions for desktop, CLI and dashboard. |
+| `chapters.rs` | Validated series and chapter listing, shared IDs, dates and MangaDex metadata. |
+| `pages.rs` | Validated chapter references, page URL resolution and transfer options for the CLI and desktop. |
 | `connector.rs` | Side-effect-free HTML parsers (`scraper`) for **WeebCentral** (`parse_search_results`, `parse_homepage_results`, `parse_chapters`, `parse_image_urls`), anti-bot interstitial detection (`validate_site_response`), magic-byte image extension detection (`image_extension_from_content`). |
 | `mangadex.rs` | MangaDex v5 API client (`search`, `list_chapters`, `chapter_pages` via `@Home`), `429 Retry-After` handling, strict `@Home` host validation (`uploads.mangadex.org`, `*.mangadex.network`), scanlation group preservation. |
 | `mangapill.rs` | **MangaPill** HTML connector (`search`, `list_chapters`, `page_urls`), off-site redirect blocking, anti-bot detection. |
@@ -240,11 +242,9 @@ cargo clean --profile dev
 1. Register the variant in `providers!` in `native/src/provider.rs`. Supply the stable ID, saved alias, canonical host and default delay in milliseconds. The registry supplies CLI choices, desktop and dashboard lists, health metadata and import origins. Implement strict HTTPS series and chapter URL validation. The dashboard uses the validated `series_id` returned by `GET /api/bookmarks`.
 2. Create `native/src/<source>.rs` containing typed network calls and side-effect-free HTML/JSON parsers (with anti-bot detection).
 3. Add the source to `Provider::search` in `search.rs` and convert results to `SearchHit`. Keep pacing, bookmark state and output formatting with the caller. Test URL validation, limits, covers and parsing with offline fixtures.
-4. Wire the remaining operations into the frontends.
-   - `main.rs` handles CLI chapters and downloads.
-   - `headless.rs` handles remote chapters, downloads, cover policy and delay settings. Update the settings UI in `headless.html`.
-   - `gui.rs` handles chapter listing, downloads and per-provider delays.
-   - For nonstandard import aliases or paths, extend `bookmark_import.rs` and `mihon.rs`.
+4. Implement listing in `SeriesRef::list_chapters` in `chapters.rs`. Preserve source order and stable IDs. Keep dates and credits available to consumers.
+5. Implement page resolution in `ChapterRef::page_urls` in `pages.rs`. Verify the URL marker matches the listing ID. Document referer, user-agent and pacing requirements. Reuse the existing transfer and archive helpers.
+6. Check cover policy and delay settings in `gui.rs`, `headless.rs` and `headless.html`. For nonstandard import aliases or paths, extend `bookmark_import.rs` and `mihon.rs`.
 
 ---
 

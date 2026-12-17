@@ -16,6 +16,7 @@ use std::{
 mod anilist;
 mod archive;
 mod bookmark_import;
+mod chapters;
 mod connector;
 mod downloader;
 #[cfg(feature = "gui")]
@@ -29,6 +30,7 @@ mod mangadot;
 mod mangapill;
 mod media;
 mod mihon;
+mod pages;
 mod provider;
 use provider::Provider;
 #[cfg(feature = "gui")]
@@ -133,48 +135,15 @@ async fn search(client: &Client, provider: Provider, query: &str, limit: usize) 
 
 async fn chapters(client: &Client, provider: Provider, series: &str, limit: usize) -> Result<()> {
     let series = Url::parse(series)?;
-    let Some(series_id) = provider.series_id_from_url(&series) else {
+    let Some(series) = provider.series(series) else {
         bail!("Invalid HTTPS series URL for {}", provider.label());
     };
     if limit == 0 {
         return Ok(());
     }
-    if provider == Provider::MangaDex {
-        let chapters = mangadex::list_chapters(client, &series_id, Some("en")).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!(
-                "{}\thttps://mangadex.org/chapter/{}",
-                chapter.display_title(),
-                chapter.id
-            );
-        }
-        return Ok(());
-    }
-    if provider == Provider::MangaPill {
-        let chapters = mangapill::list_chapters(client, series.as_str()).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!("{}\t{}", chapter.title, chapter.url);
-        }
-        return Ok(());
-    }
-    if provider == Provider::MangaDot {
-        let chapters = mangadot::list_chapters(client, series.as_str()).await?;
-        for chapter in chapters.iter().take(limit) {
-            println!("{}\t{}", chapter.title, chapter.url);
-        }
-        return Ok(());
-    }
-    let url = series.join(&format!("/series/{series_id}/full-chapter-list"))?;
-    let response = client
-        .get(url.clone())
-        .header(header::REFERER, series.as_str())
-        .header("hx-request", "true")
-        .header("hx-current-url", series.as_str())
-        .send()
-        .await?
-        .error_for_status()?;
-    let body = response.text().await?;
-    let chapters = connector::parse_chapters(&body, &url)?;
+    let chapters = series
+        .list_chapters(client, Some("en"), chapters::fetch_text)
+        .await?;
     for chapter in chapters.iter().take(limit) {
         println!("{}\t{}", chapter.title, chapter.url);
     }
@@ -189,75 +158,36 @@ async fn download(
     cbz: bool,
 ) -> Result<()> {
     let url = Url::parse(chapter)?;
-    let Some(chapter_id) = provider.chapter_id_from_url(&url) else {
+    let Some(chapter) = provider.chapter(&url) else {
         bail!("URL de chapitre HTTPS invalide pour {}", provider.label());
     };
-    if provider == Provider::MangaDex {
-        return download_mangadex(client, &chapter_id, output, cbz).await;
-    }
-    if provider == Provider::MangaPill {
-        return download_mangapill(client, &url, &chapter_id, output, cbz).await;
-    }
-    if provider == Provider::MangaDot {
-        return download_mangadot(client, &url, &chapter_id, output, cbz).await;
-    }
-    let mut image_url = url.clone();
-    image_url
-        .path_segments_mut()
-        .map_err(|_| anyhow::anyhow!("invalid chapter URL"))?
-        .pop_if_empty()
-        .push("images");
-    image_url.set_query(Some(
-        "is_prev=False&current_page=1&reading_style=long_strip",
-    ));
-    let response = client
-        .get(image_url)
-        .header(header::REFERER, url.as_str())
-        .send()
-        .await?
-        .error_for_status()?;
-    let body = response.text().await?;
-    let images = connector::parse_image_urls(&body, &url)?;
-    download_connector_pages(
-        client,
-        &images,
-        output,
-        cbz,
-        &chapter_id,
-        &downloader::DownloadOptions {
-            provider_label: "WeebCentral",
-            referer: url.as_str(),
-            user_agent: None,
-            delay: Duration::from_millis(1_200),
-            delay_first_page: false,
-        },
-        None,
-    )
-    .await
-}
-
-async fn download_mangadot(
-    client: &Client,
-    chapter_url: &Url,
-    chapter_id: &str,
-    output: &Path,
-    cbz: bool,
-) -> Result<()> {
-    let pages = mangadot::page_urls(client, chapter_url.as_str()).await?;
+    let pages = chapter.page_urls(client, chapters::fetch_text).await?;
+    let chapter_id = chapter.id();
+    let meta = if provider == Provider::MangaDex {
+        Some(
+            fetch_mangadex_chapter_metadata(client, chapter_id)
+                .await
+                .unwrap_or_else(|| MangadexCliMetadata {
+                    series_title: "MangaDex".to_owned(),
+                    chapter_title: chapter_id.to_owned(),
+                    volume: None,
+                    number: None,
+                    translator: None,
+                    language: None,
+                    scanlation_group_id: None,
+                }),
+        )
+    } else {
+        None
+    };
     download_connector_pages(
         client,
         &pages,
         output,
         cbz,
         chapter_id,
-        &downloader::DownloadOptions {
-            provider_label: "MangaDot",
-            referer: chapter_url.as_str(),
-            user_agent: None,
-            delay: provider_delay(Provider::MangaDot),
-            delay_first_page: true,
-        },
-        None,
+        &chapter.cli_options(),
+        meta.as_ref(),
     )
     .await
 }
@@ -341,32 +271,6 @@ async fn download_connector_pages(
 
 fn provider_delay(provider: Provider) -> Duration {
     Duration::from_millis(provider.default_request_delay_ms())
-}
-
-async fn download_mangapill(
-    client: &Client,
-    chapter_url: &Url,
-    chapter_id: &str,
-    output: &Path,
-    cbz: bool,
-) -> Result<()> {
-    let pages = mangapill::page_urls(client, chapter_url.as_str()).await?;
-    download_connector_pages(
-        client,
-        &pages,
-        output,
-        cbz,
-        chapter_id,
-        &downloader::DownloadOptions {
-            provider_label: "MangaPill",
-            referer: chapter_url.as_str(),
-            user_agent: None,
-            delay: provider_delay(Provider::MangaPill),
-            delay_first_page: false,
-        },
-        None,
-    )
-    .await
 }
 
 struct MangadexCliMetadata {
@@ -496,42 +400,6 @@ async fn fetch_mangadex_chapter_metadata(
     Some(parse_mangadex_chapter_metadata(&payload, chapter_id))
 }
 
-async fn download_mangadex(
-    client: &Client,
-    chapter_id: &str,
-    output: &Path,
-    cbz: bool,
-) -> Result<()> {
-    let pages = mangadex::chapter_pages(client, chapter_id).await?;
-    let meta = fetch_mangadex_chapter_metadata(client, chapter_id)
-        .await
-        .unwrap_or_else(|| MangadexCliMetadata {
-            series_title: "MangaDex".to_owned(),
-            chapter_title: chapter_id.to_owned(),
-            volume: None,
-            number: None,
-            translator: None,
-            language: None,
-            scanlation_group_id: None,
-        });
-    download_connector_pages(
-        client,
-        &pages,
-        output,
-        cbz,
-        chapter_id,
-        &downloader::DownloadOptions {
-            provider_label: Provider::MangaDex.label(),
-            referer: "https://mangadex.org/",
-            user_agent: Some("RustyNeko/0.1 (native manga client)"),
-            delay: provider_delay(Provider::MangaDex),
-            delay_first_page: true,
-        },
-        Some(&meta),
-    )
-    .await
-}
-
 fn main() -> Result<()> {
     let args = Args::parse();
     let command = args.command.unwrap_or({
@@ -644,7 +512,7 @@ mod tests {
 
     const PAGE: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
-    async fn page_server() -> (Url, tokio::task::JoinHandle<()>) {
+    pub(super) async fn page_server() -> (Url, tokio::task::JoinHandle<()>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
         let app = axum::Router::new().route(

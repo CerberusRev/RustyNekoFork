@@ -447,6 +447,10 @@ mod tests {
         ]);
         let chapters = parse_chapters(&body, &page_url).unwrap();
         assert_eq!(chapters.len(), 2);
+        let remote = crate::chapters::RemoteChapter::from(chapters[0].clone());
+        assert_eq!(remote.id, "31798");
+        assert_eq!(remote.published_at, chapters[0].added_at);
+        assert_eq!(remote.url, chapters[0].url);
         assert_eq!(chapters[0].title, "Chapter 1: The Brand");
         assert_eq!(
             chapters[0].added_at.as_deref(),
