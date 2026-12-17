@@ -54,11 +54,25 @@ print(len(modules), len(manga), sum(bool(refs) for refs in references.values()))
 print(Counter(pair for refs in references.values() for pair in refs).most_common())
 ```
 
-## Offline prototype
+## Production template engines (MangaStream & Madara)
 
-The [Rust parser](../native/src/mangastream_prototype.rs) takes HTML for the catalog, series and reader and returns RustyNeko search hits, chapter metadata and ordered page URLs. The [fixtures](../native/fixtures/mangastream) cover duplicate links, cross-origin URLs, alternate ports, credentials, tracking parameters, relative image paths, lazy image attributes, and reader-scoped `noscript` fallback. The parser stops at verification interstitials and reports a reader without static images. This work runs in Cargo tests with either feature configuration.
+The offline MangaStream prototype was promoted into the reusable config-driven engine in [mangastream.rs](../native/src/mangastream.rs) alongside a new reusable config-driven WordPress Madara engine in [madara.rs](../native/src/madara.rs). Both reuse the pinned `835ca75c378c1ffb7230f098c2b65199e51c105b` CSS selectors and endpoint conventions with pure-Rust HTML/JSON parsing, strict HTTPS/host validation, no script execution, and immediate stops on browser verification interstitials.
 
-LianScans and Stray Fansub use the three default CSS methods and have no site-specific fetch overrides in their pinned connector declarations. The upstream Stray Fansub test omits its image assertion because login is required. LianScans was the first candidate for a live template check. The prototype remains test-only. [LianScans declaration](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/LianScans.ts) · [Stray Fansub fixture](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/StrayFansub_e2e.ts)
+- **MangaStream (`native/src/mangastream.rs`)**: Supports `/?s=<query>` search cards with covers, `/manga/list-mode/` catalog parsing, configurable chapter selectors (including `div#chapterlist ul li a[href]` to skip locked/coin chapters lacking `href`), static reader images, reader-scoped `<noscript>` HTML fallback, and static JSON extraction from `ts_reader.run({...})`. Offline fixtures live in [native/fixtures/mangastream](../native/fixtures/mangastream).
+- **Madara (`native/src/madara.rs`)**: Supports `/?s=<query>&post_type=wp-manga` search cards with lazy cover extraction, `ChapterMode::Html` (in-page chapters), `ChapterMode::AjaxV2` (`POST <series>/ajax/chapters/`), `ChapterMode::AjaxV1` (`POST /wp-admin/admin-ajax.php`), `select#single-pager` detection with automatic `?style=list` fallback, and whitespace-trimmed lazy page attributes. Offline fixtures live in [native/fixtures/madara](../native/fixtures/madara).
+
+## Phase 4 live checks (10-site PoC), 2026-12-17 UTC
+
+Four healthy MangaStream and Madara sources from the pinned HaruNeko revision were verified end-to-end via the native `rustyneko` CLI (`search`, `chapters`, and full `download --cbz` with image magic-byte validation) and registered in [provider.rs](../native/src/provider.rs) to reach **10 verified native sources**:
+
+| Source | Engine | Verified behavior (2026-12-17 UTC) | Live CBZ smoke download |
+| --- | --- | --- | --- |
+| **Rackus** (`rackusreads.com`) | `mangastream` | `/?s=streamer` search + 90 chapters on *A Streamer in the Past* + static reader images | Chapter 89: 9 WebP pages, 3,271,384-byte valid CBZ |
+| **ThunderScans** (`en-thunderscans.com`) | `mangastream` | `/?s=kukuku` search + 41 free chapters (locked coin chapters skipped) + `ts_reader.run` JSON pages | Chapter 40.1: 13 WebP pages, 2,331,169-byte valid CBZ |
+| **LHTranslation** (`lhtranslation.net`) | `madara` (`AjaxV2`) | `/?s=demon&post_type=wp-manga` search + 28 AJAX v2 chapters + `select#single-pager` -> `?style=list` | Chapter 20: 27 JPEG pages, 28,459,429-byte valid CBZ |
+| **ManhuaHot** (`manhuahot.com`) | `madara` (`Html`) | `/?s=destined&post_type=wp-manga` search + 85 HTML chapters + `cdn.manhuahot.com` pages | Chap 84: 4 JPEG pages, 2,664,004-byte valid CBZ |
+
+LianScans (`www.lianscans.com`) remains excluded from production registration due to its ongoing upstream image-host outage.
 
 ## LianScans live check, 2026-12-17 UTC
 

@@ -158,6 +158,22 @@ mod tests {
                 true,
                 900,
             ),
+            (Provider::Rackus, "sample-chapter-1/", 1500, true, 900),
+            (Provider::ThunderScans, "sample-chapter-1/", 1500, true, 900),
+            (
+                Provider::LHTranslation,
+                "manga/sample-series/chapter-1/",
+                1500,
+                true,
+                900,
+            ),
+            (
+                Provider::ManhuaHot,
+                "manga/sample-series/chap-1/",
+                1500,
+                true,
+                900,
+            ),
         ] {
             let url = Url::parse(provider.base_url()).unwrap().join(path).unwrap();
             let chapter = provider.chapter(&url).unwrap();
