@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Phase 2 is in progress on main.** Shared search, chapter listing and page resolution have merged. Resume from the current fork main. The next work is provider metadata, covers and delay settings.
+**Phase 2 is in progress on main.** Shared search, chapter listing, page resolution and Flame Comics have merged. Resume from the current fork main. The next work is provider metadata, covers and delay settings.
 
 ## Recover the exact working state
 
@@ -9,8 +9,8 @@
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Initial fork base | [upstream at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
 | Working branch | [main](https://github.com/CerberusRev/RustyNekoFork/tree/main) |
-| Last tested application code | [ade8e41](https://github.com/CerberusRev/RustyNekoFork/commit/ade8e4195f7fc51e771a7f4559d63d6b0d58a8b4) |
-| Integration | [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) registered the sources. PRs #2 and #3 moved their shared operations into Rust modules. |
+| Last tested application code | [4265061](https://github.com/CerberusRev/RustyNekoFork/commit/426506130bf1bdb83f5e4f71ac573460a735d8ef) |
+| Integration | [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) registered the sources. PRs #2 and #3 moved their shared operations into Rust modules. PR #4 added Flame Comics. |
 | Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Fetched as `upstream` locally. Both main branches matched at `1c69000` during setup. |
 
 Use GitHub as the durable record. If a checkout exists, inspect it first. Preserve uncommitted work. For a fresh checkout use the following command.
@@ -37,15 +37,15 @@ Read [AGENTS.md](../AGENTS.md) for project invariants, [the workflow](../.github
 
 Build on RustyNeko. Keep the separate Slint rewrite paused and retain the RustyNeko name for now. Prioritize manga website coverage and low resource use on Windows handhelds. Preserve the native Rust and egui desktop app, CLI, CBZ reader, library, imports, asynchronous downloads, Linux headless service and Docker deployment. Keep headless operation available without GUI dependencies. Avoid mandatory background services, Electron, embedded Chromium and runtime Node.js or TypeScript dependencies. The existing web dashboard uses JavaScript.
 
-## What changed in c03bce9
+## Provider registry and compatibility
 
-- `native/src/provider.rs` defines the four built-ins in `providers!`. It supplies stable IDs, saved aliases, display names, CLI choices, base URLs, default delays and iteration order. WeebCentral remains the default, followed by MangaDex, MangaPill and MangaDot. URL detection reuses provider-specific validators.
+- `native/src/provider.rs` defines the five built-ins in `providers!`. It supplies stable IDs, saved aliases, display names, CLI choices, base URLs, default delays and iteration order. WeebCentral remains the default, followed by MangaDex, MangaPill, MangaDot and Flame Comics. URL detection reuses provider-specific validators.
 - `gui.rs` uses the registry for search and bookmark filters. `headless.rs` generates dashboard options, health metadata and provider lookups. `headless.html` reads validated series IDs from the server instead of parsing paths in JavaScript.
 - `GET /api/bookmarks` adds a nullable `series_id` to each response entry. The saved bookmark format stays unchanged. Preserve the distinction between canonical route IDs and legacy deserialization aliases.
 - `bookmark_import.rs` and `mihon.rs` share provider metadata. Preserve special cases such as MangaDex UUIDs and MangaDot numeric keys, the legacy connector name and both accepted hosts.
 - Tests cover registry consistency, aliases, dashboard options and API versus persisted fields. Connector guidance in AGENTS.md was updated.
 
-Website coverage remains at four. No TypeScript converter has been built.
+The registry contains five sources. No TypeScript converter has been built.
 
 ## Phase 1 checkpoint
 
@@ -91,18 +91,29 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
 - [pages.rs](../native/src/pages.rs) validates chapter URLs, resolves images and supplies desktop and CLI transfer settings. The server checks chapter IDs before staging, enforces address and size restrictions, and tracks shutdown and progress. Keep its fetch protections intact.
 - Offline tests cover HTML parsing, gzip, page order, source pacing, credits, progress, completion markers and preserving an existing CBZ after failure. No live provider or handheld verification was performed during this milestone.
 
+### Flame Comics
+
+[PR #4](https://github.com/CerberusRev/RustyNekoFork/pull/4) added [flamecomics.rs](../native/src/flamecomics.rs). [PR checks](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49962352593) and [main builds](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49963131243) passed. Local desktop tests had 206 passes and 4 ignored, headless had 124 passes and 1 ignored.
+
+- The unsigned [Windows x64 artifact](https://github.com/CerberusRev/RustyNekoFork/actions/runs/49963131243/artifacts/17073873989) contains a 24,113,152-byte executable. Windows and both Linux ZIPs passed checksum and architecture checks. For Docker, the hosted smoke checks passed and the upload digest matched GitHub metadata. The Docker ZIP was not rehashed locally.
+
+- Pasting `https://flamecomics.xyz/` into desktop or dashboard search selects FlameComics and combines Latest, Popular and Staff Picks. Title searches filter the comics in `/browse`. Keep the Next.js data and numeric page order covered by offline tests.
+- The 2026-12-17 live test returned 27 unique homepage hits, 321 chapters for Omniscient Reader’s Viewpoint, 14 pages for chapter 319 and one verified WebP response. The catalog snapshot contained 155 comics and 13 novels. Page URL order matched the reader HTML on three sampled chapters. Full downloads and Ally X behavior remain untested.
+- Run `cargo test --locked -p rustyneko --no-default-features live_flamecomics -- --ignored --nocapture` for a manual check. The cloud proxy required setting `RUSTYNEKO_TEST_CA_BUNDLE` to the trusted system CA bundle for this test only. Production TLS behavior is unchanged.
+- This addition still required frontend edits for homepage recognition and pacing. Move those rules into shared metadata as part of Phase 2.
+
 ### Next actions
 
 1. Inventory the desktop cover cache and AniList fallback, the headless cover proxy and its host allowlists. Move source-specific policy into shared provider metadata. Retain strict HTTPS validation and the prohibition on sending MangaDex artwork to the dashboard. Add fixtures for blocked and allowed URLs.
 2. Consolidate delay settings without breaking saved profiles, environment variables or the existing settings API. Preserve distinct desktop, CLI and headless delays and the first-page rules.
-3. Prove the extension path with a fixture-backed provider. Aim for one provider module and one registry entry without new frontend dispatch branches. The current typed operations still match on the four sources inside each shared module. Keep the fixture out of production lists and test both feature configurations.
+3. Prove the extension path with a fixture-backed provider. Aim for one provider module and one registry entry without new frontend dispatch branches. The current typed operations still match on the five sources inside each shared module. Keep the fixture out of production lists and test both feature configurations.
 
 ## Subsequent milestones
 
 | Phase | Objective and evidence |
 | --- | --- |
 | 3. HaruNeko feasibility | Audit licensing, attribution, templates and site-specific scripts before reusing code. Count compatible families from a pinned revision. Prototype one native Rust template with fixtures. Evaluate development-time conversion only where behavior can be verified. |
-| 4. Coverage | Grow from 4 to 10 verified sites first. Later targets of 25, 100, 250 and 500+ depend on feasibility. Track parser tests and dated live verification separately. |
+| 4. Coverage | Grow from 5 to 10 verified sites first. Later targets of 25, 100, 250 and 500+ depend on feasibility. Track parser tests and dated live verification separately. |
 | 5. Performance | Baseline a release build before optimization. Record commit, hardware, power mode, library size, cache state and polling settings. Measure repeated cold starts, idle RAM, CPU and GPU, and executable size. Provisional goals are under 1 second startup, 100 MB idle RAM, 0.5% idle CPU and 35 MB for Windows x64. These are targets, not measurements. |
 | 6. User experience | Evaluate controller and touch navigation, portable storage, library management, queue controls, provider health, reader improvements and dark themes against existing features. |
 
