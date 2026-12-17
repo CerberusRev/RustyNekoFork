@@ -236,13 +236,13 @@ cargo clean --profile dev
 
 ## 8. Adding a New Manga Connector
 
-1. Add the variant to `Provider` (`native/src/provider.rs`) with strict HTTPS series and chapter URL validation.
+1. Register the variant in `providers!` in `native/src/provider.rs`. Supply the stable ID, saved alias, canonical host and default delay in milliseconds. The registry supplies CLI choices, desktop and dashboard lists, health metadata and import origins. Implement strict HTTPS series and chapter URL validation. The dashboard uses the validated `series_id` returned by `GET /api/bookmarks`.
 2. Create `native/src/<source>.rs` containing typed network calls and side-effect-free HTML/JSON parsers (with anti-bot detection).
 3. Wire the connector into:
    - `main.rs` (CLI `search`, `chapters`, `download`)
    - `headless.rs` + `headless.html` (UI selector + `search_manga`, `load_remote_chapters`, `download_chapter`)
    - `gui.rs` (search, chapter listing, download, per-provider delay)
-   - `bookmark_import.rs` (`provider_from_legacy_id`, `legacy_series_url`) and `mihon.rs` (`detect_native_provider`, `resolve_backup_series`)
+   - For nonstandard import aliases or paths, extend `bookmark_import.rs` and `mihon.rs`.
 
 ---
 

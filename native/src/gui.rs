@@ -29,12 +29,6 @@ const DISCOVERY_CARD_LIMIT: usize = 20;
 const SETTINGS_SCROLL_MULTIPLIER: f32 = 3.0;
 const CAROUSEL_SCROLL_MULTIPLIER: f32 = 2.0;
 const CAROUSEL_CLIP_MARGIN: f32 = 0.0;
-const SEARCH_PROVIDERS: [Provider; 4] = [
-    Provider::WeebCentral,
-    Provider::MangaDex,
-    Provider::MangaPill,
-    Provider::MangaDot,
-];
 #[cfg(test)]
 const FAVORITE_SCAN_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 #[cfg(test)]
@@ -1101,7 +1095,7 @@ impl App {
                 egui::ComboBox::from_id_salt("manga-search-provider")
                     .selected_text(self.search_provider.label())
                     .show_ui(ui, |ui| {
-                        for provider in SEARCH_PROVIDERS {
+                        for &provider in Provider::ALL {
                             if ui
                                 .selectable_label(
                                     self.search_provider == provider,
@@ -1145,7 +1139,7 @@ impl App {
                             None,
                             text("Toutes", "All"),
                         );
-                        for provider in SEARCH_PROVIDERS {
+                        for &provider in Provider::ALL {
                             ui.selectable_value(
                                 &mut self.bookmark_source_filter,
                                 Some(provider),

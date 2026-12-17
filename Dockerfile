@@ -69,7 +69,7 @@ STOPSIGNAL SIGTERM
 ARG RUSTYNEKO_REVISION=unknown
 LABEL org.opencontainers.image.title="RustyNeko" \
       org.opencontainers.image.description="Native manga library and downloader (headless service)" \
-      org.opencontainers.image.source="https://github.com/Arlangue/RustyNeko" \
+      org.opencontainers.image.source="https://github.com/CerberusRev/RustyNekoFork" \
       org.opencontainers.image.licenses="Unlicense" \
       org.opencontainers.image.revision="${RUSTYNEKO_REVISION}"
 
