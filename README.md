@@ -2,7 +2,8 @@
 
 <img src="docs/rustyneko-logo.png" alt="RustyNeko logo" width="160">
 
-[![Download Latest Build](https://img.shields.io/badge/Download_Latest_Build-Latest_Release-EA580C?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Arlangue/RustyNeko/releases/latest)
+This is [CerberusRev’s fork](https://github.com/CerberusRev/RustyNekoFork) of [RustyNeko](https://github.com/Arlangue/RustyNeko).
+See [fork builds](https://github.com/CerberusRev/RustyNekoFork/actions), [development](DEVELOPMENT.md), [roadmap](ROADMAP.md) and [changes](CHANGELOG.md).
 
 RustyNeko is a native Rust rewrite of the manga library manager and downloader
 inspired by **[HakuNeko](https://github.com/manga-download/hakuneko)**.
@@ -19,12 +20,11 @@ HTTP API.
 
 ## Desktop Application
 
-The [Latest Release](https://github.com/Arlangue/RustyNeko/releases/latest)
+The [upstream release](https://github.com/Arlangue/RustyNeko/releases/latest)
 publishes the Windows and Linux x86-64 desktop builds, a Linux x86-64 headless
 build, and a Linux AMD64 offline Docker archive. The multi-architecture
 (AMD64/ARM64) container image is also published to
-`ghcr.io/arlangue/rustyneko`. GitHub Actions refreshes these files after a
-successful build on `main`.
+`ghcr.io/arlangue/rustyneko`. For fork builds, use the artifacts from a successful main run or build locally.
 
 ```powershell
 cargo run -p rustyneko -- ui
@@ -105,7 +105,7 @@ cargo run -p rustyneko -- import-tachibk path/to/backup.tachibk
 
 The Docker image runs the headless service on hosts that support Linux
 containers, including Linux servers and Docker Desktop on Windows or macOS. The
-published image is multi-architecture (AMD64 and ARM64). Add
+upstream image is multi-architecture (AMD64 and ARM64). Add
 `RUSTYNEKO_IMAGE=ghcr.io/arlangue/rustyneko:latest` to `.env`, then pull and run
 it without a local build:
 

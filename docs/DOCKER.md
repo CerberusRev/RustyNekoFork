@@ -5,9 +5,13 @@ with Compose on Linux or Docker Desktop with Linux containers on Windows and
 macOS. The published image covers Linux AMD64 and ARM64; other architectures
 need a local build.
 
-## Quick start
+## Build this fork
 
-`main` publishes a multi-architecture (Linux AMD64 and ARM64) image to the
+Leave `RUSTYNEKO_IMAGE` unset in the environment and in `.env`. Run `docker compose up -d --build` from the checkout to use the local source. The prebuilt images and downloads below come from upstream. See [fork publication](../DEVELOPMENT.md) for fork-specific destinations.
+
+## Upstream quick start
+
+The upstream project publishes a multi-architecture (Linux AMD64 and ARM64) image to the
 GitHub Container Registry. Point Compose at it in `.env`:
 
 ```ini
