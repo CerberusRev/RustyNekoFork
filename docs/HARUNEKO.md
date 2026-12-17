@@ -88,6 +88,7 @@ Nineteen template-driven sources from the pinned HaruNeko revision (4 in PR #8 t
 | **HniScanTrad** (`hni-scantrad.net`) | `pizzareader` | `/api/comics` + `/api/comics/<slug>` (134 chapters) + JPEG pages | Vol. 13 Ch. 130: 17 JPEG pages, 9,353,711 bytes |
 | **FMTeam** (`fmteam.fr`) | `pizzareader` | `/api/comics` (20 comics) + 157 chapters + PNG pages | Chapter 153: 26 PNG pages, 32,700,312 bytes |
 | **LupiTeam** (`lupiteam.net`) | `pizzareader` | `/api/comics` + 95 chapters + JPEG pages | Vol. 30 Ch. 257: 26 JPEG pages, 6,676,820 bytes |
+| **MangaKatana** (`mangakatana.com`) | bespoke (`mangakatana.rs`) | `/?search=...` (both card results and exact-match redirects) + chapters with update dates + static `thzq` array (`i1.mangakatana.com`) | *Tomo-chan* Ch. 953: 192,553-byte valid JPEG CBZ (plus multi-page verified on *One Piece* Ch. 1201, 18 pages) |
 
 LianScans (`www.lianscans.com`, upstream image-host outage) and MagicalTranslators (`mahoushoujobu.com`, repeated page-body read timeouts across two independent series) were excluded from production registration.
 

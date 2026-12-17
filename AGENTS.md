@@ -16,8 +16,8 @@ downloader.
   files (`src/`, `package.json`, `build-*.js`, `res/`, `assets/`, `redist/`)
   have been removed from the repository.
 - **Strict scope**: **Manga only** (no anime connectors).
-- **Supported native connectors** (25 verified manga sources):
-  - **Bespoke (6)**: **WeebCentral** (primary source, HTML + HTMX), **MangaDex** (v5 API + `@Home`), **MangaPill** (`mangapill.rs`), **MangaDot** (`mangadot.rs`), **Flame Comics** (`flamecomics.rs`), **Atsu** (`atsu.rs`).
+- **Supported native connectors** (26 verified manga sources):
+  - **Bespoke (7)**: **WeebCentral** (primary source, HTML + HTMX), **MangaDex** (v5 API + `@Home`), **MangaPill** (`mangapill.rs`), **MangaDot** (`mangadot.rs`), **Flame Comics** (`flamecomics.rs`), **Atsu** (`atsu.rs`), **MangaKatana** (`mangakatana.rs`).
   - **WordPress MangaStream (`mangastream.rs`, 5)**: **Rackus**, **ThunderScans**, **LELManga**, **SushiScans**, **KomikStation**.
   - **WordPress Madara (`madara.rs`, 9)**: **LHTranslation**, **ManhuaHot**, **MangaSushi**, **AquaManga**, **LilyManga**, **GDScans**, **MangaEclipse**, **MangaOwl**, **TarotScans**.
   - **Guya JSON API (`guya.rs`, 2)**: **DankeFursLesen** (`danke.moe`), **Hachirumi** (`hachirumi.com`).
@@ -38,7 +38,7 @@ The single `rustyneko` binary exposes multiple modes via `clap`
 | **Desktop GUI** | `cargo run -p rustyneko -- ui` | `gui` (default) | Native `eframe` / `egui` 0.29 UI (library, search, discovery, CBZ downloads, built-in reader, themes). |
 | **Direct CBZ Reader** | `cargo run -p rustyneko -- read <path.cbz>` | `gui` (default) | Opens a `.cbz` archive or chapter directory directly in the lightweight `egui` reader. |
 | **Headless Server** | `cargo run --no-default-features -p rustyneko -- headless --bind 127.0.0.1:8765` | none (`--no-default-features`) | `axum` HTTP server + periodic scheduler + embedded web dashboard and JSON API. |
-| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider <id>` for any of the 25 registered providers (`rustyneko search --help` lists all choices). |
+| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider <id>` for any of the 26 registered providers (`rustyneko search --help` lists all choices). |
 
 ---
 
@@ -119,6 +119,7 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 | `flamecomics.rs` | Flame Comics Next.js homepage and catalog data, release dates and numerically indexed CDN pages. |
 | `atsu.rs` | Atsu title search, chapter editions and static CDN page manifests. Its media requests use a descriptive RustyNeko User-Agent. |
 | `mangadot.rs` | **MangaDot** connector (`search`, `list_chapters`, `page_urls`), URL validation and chapter parsing. |
+| `mangakatana.rs` | **MangaKatana** HTML connector (`search` including exact-match series redirects, `chapters` with update dates, static `thzq` array page extraction with zero JS execution and `coming_soon.jpg` placeholder filtering). |
 | `mangastream.rs` | Reusable config-driven **WordPress MangaStream** HTML template engine (`Rackus`, `ThunderScans`, `LELManga`, `SushiScans`, `KomikStation`), supporting `/?s=` and list-mode search, locked-chapter skipping, static images, `<noscript>` fallback, and static `ts_reader.run` JSON (no JS execution). |
 | `madara.rs` | Reusable config-driven **WordPress Madara** template engine (`LHTranslation`, `ManhuaHot`, `MangaSushi`, `AquaManga`, `LilyManga`, `GDScans`, `MangaEclipse`, `MangaOwl`, `TarotScans`), supporting `/?s=&post_type=wp-manga` search, HTML / AJAX v2 / AJAX v1 chapter lists, `?style=list` single-pager handling, strict HTTPS/host validation, and anti-bot stops. |
 | `guya.rs` | Reusable config-driven **Guya / Cubari** pure-JSON REST template engine (`DankeFursLesen`, `Hachirumi`) supporting catalog search, homepage browsing, chapter release dates, preferred scanlation group selection, and strict `/media/` path validation. |

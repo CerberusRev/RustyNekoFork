@@ -33,6 +33,7 @@ mod logger;
 mod madara;
 mod mangadex;
 mod mangadot;
+mod mangakatana;
 mod mangapill;
 mod mangastream;
 mod media;

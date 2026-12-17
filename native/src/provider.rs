@@ -384,6 +384,13 @@ providers! {
         covers: CoverPolicy::Remote { proxy_hosts: &["cdn.atsu.moe"], proxy_path_prefix: Some("/static/posters/") },
         homepage: false
     },
+    [] MangaKatana => {
+        id: "mangakatana", alias: "manga_katana", host: "mangakatana.com", source: crate::mangakatana::MangaKatana,
+        desktop_delay: mangakatana_ms, headless_delay: mangakatana_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::Remote { proxy_hosts: &["mangakatana.com"], proxy_path_prefix: Some("/imgs/cover/") },
+        homepage: false
+    },
     [] Rackus => {
         id: "rackus", alias: "rackus_reads", host: "rackusreads.com", source: crate::mangastream::Rackus,
         desktop_delay: rackus_ms, headless_delay: rackus_delay_ms,
@@ -582,7 +589,7 @@ mod tests {
             assert_eq!(serde_json::to_value(provider).unwrap(), id);
             assert_eq!(Url::parse(provider.base_url()).unwrap().scheme(), "https");
         }
-        assert_eq!(Provider::ALL.len(), 25);
+        assert_eq!(Provider::ALL.len(), 26);
         for (alias, provider) in [
             ("weeb_central", Provider::WeebCentral),
             ("manga_dex", Provider::MangaDex),
@@ -590,6 +597,7 @@ mod tests {
             ("manga_dot", Provider::MangaDot),
             ("flame_comics", Provider::FlameComics),
             ("atsumaru", Provider::Atsu),
+            ("manga_katana", Provider::MangaKatana),
             ("rackus_reads", Provider::Rackus),
             ("thunder_scans", Provider::ThunderScans),
             ("lh_translation", Provider::LHTranslation),
@@ -683,6 +691,10 @@ mod tests {
             (
                 Provider::TarotScans,
                 "https://cdn1.cdnformanga.xyz/uploads/cover.webp",
+            ),
+            (
+                Provider::MangaKatana,
+                "https://mangakatana.com/imgs/cover/04e/01/dc9fd.jpg",
             ),
         ] {
             assert!(provider.search_cover_url(url).is_some());

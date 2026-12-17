@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**PR #8 (10-site PoC + Ally X baseline) is merged (`81930b6`). Phase 4 coverage expansion to 25 verified native sources across 4 reusable engines (`mangastream`, `madara`, `guya`, `pizzareader`) is complete on branch `phase4/coverage-25-sites`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6) · [10-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/8)
+**PR #9 (25 verified native sources) is merged (`5fb46b4`). MangaKatana (`mangakatana.com`, 26th verified native source) is implemented and verified on branch `provider/mangakatana`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6) · [10-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/8) · [25-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/9)
 
 ## Recover the exact working state
 
@@ -156,6 +156,10 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
   - [guya.rs](../native/src/guya.rs): New config-driven pure-JSON Guya/Cubari engine (`/api/get_all_series`, `/api/series/<slug>`, `/media/manga/...`) with homepage browsing, preferred group selection, and offline fixtures in [native/fixtures/guya](../native/fixtures/guya).
   - [pizzareader.rs](../native/src/pizzareader.rs): New config-driven pure-JSON PizzaReader engine (`/api/comics`, `/api/comics/<slug>`, `/api/read/...`) with Laravel `0`/`1` boolean tolerance, hidden/licensed filtering, and offline fixtures in [native/fixtures/pizzareader](../native/fixtures/pizzareader).
 - **25 verified native sources**: All 15 newly registered sources (`LELManga`, `SushiScans`, `KomikStation`, `MangaSushi`, `AquaManga`, `LilyManga`, `GDScans`, `MangaEclipse`, `MangaOwl`, `TarotScans`, `DankeFursLesen`, `Hachirumi`, `HniScanTrad`, `FMTeam`, `LupiTeam`) passed end-to-end live CLI `search`, `chapters`, and full `download --cbz` checks on 2026-12-17 UTC. `MagicalTranslators` (`mahoushoujobu.com`) timed out reading page bytes on two independent series and was excluded in favor of `TarotScans`. Full verification table in [HARUNEKO.md](HARUNEKO.md).
+
+- **MangaKatana (26th verified native source, `provider/mangakatana`)**:
+  - Implemented [mangakatana.rs](../native/src/mangakatana.rs) with offline fixtures in [native/fixtures/mangakatana](../native/fixtures/mangakatana): handles both `div#book_list` search cards and exact-match direct redirects to `/manga/<slug>`, table chapter listings with update dates, static `thzq` JS array parsing (zero JS execution, `*.mangakatana.com` HTTPS allowlist, `coming_soon.jpg` placeholder filtering), and anti-bot interstitial stops.
+  - Live-verified 2026-12-17 UTC: multi-result search (`one piece`), single-result redirect (`shokugeki no sanji`), chapter listings (`one-piece.49`, `tomo-chan-wa-onnanoko.463`), multi-page extraction (`one-piece.49/c1201`, 18 pages on `i1.mangakatana.com`, note CDN throttles large scans to ~65 KB/s), and full CBZ download (`tomo-chan-wa-onnanoko.463/c953`, 192,553 bytes, valid JPEG).
 
 ### Next session (Phase 6 handheld UX & coverage scaling)
 
