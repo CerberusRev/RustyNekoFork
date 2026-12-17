@@ -1,6 +1,6 @@
 # RustyNekoFork roadmap
 
-The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. The six current sources are WeebCentral, MangaDex, MangaPill, MangaDot, Flame Comics and Atsu.
+The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. The ten verified native sources are WeebCentral, MangaDex, MangaPill, MangaDot, Flame Comics, Atsu, Rackus, ThunderScans, LHTranslation and ManhuaHot.
 
 | Phase | Work | Completion evidence |
 | --- | --- | --- |
@@ -11,6 +11,6 @@ The fork focuses on manga website coverage, compatibility with existing librarie
 | 5. Performance | Measure release builds on an Ally X before optimizing. | Compare cold start, idle CPU, RAM and GPU activity and binary size under the same library, power, polling and cache conditions. |
 | 6. Usability | Evaluate controller and touch navigation, portable storage, queue management, source health and the CBZ reader. | Record reproducible user tasks and check regressions on a handheld. |
 
-Provisional Windows targets are under one second for cold start, 100 MB idle RAM, 0.5% idle CPU and 35 MB for the executable. These have yet to be measured.
+Provisional Windows targets are under one second for cold start, 100 MB idle RAM, 0.5% idle CPU and 35 MB for the executable. An initial ROG Xbox Ally X release baseline is recorded in [the handoff](docs/HANDOFF.md).
 
 See [development](DEVELOPMENT.md) for validation and [the handoff](docs/HANDOFF.md) for the current checkpoint.

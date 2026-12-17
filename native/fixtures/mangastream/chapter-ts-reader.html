@@ -1,0 +1,23 @@
+<div id="readerarea"></div>
+<div id="readerarea-loading">
+  <img src="https://comics.example/wp-content/themes/mangareader/assets/img/readerarea.svg">
+</div>
+<script>
+ts_reader.run({
+  "post_id": 42,
+  "sources": [
+    {
+      "source": "Server 1",
+      "images": [
+        "https://comics.example/wp-content/uploads/ch52/01.webp",
+        "https://pages.example/ch52/02.webp?v=1",
+        "https://comics.example/wp-content/uploads/ch52/01.webp#dup",
+        "http://comics.example/insecure.webp",
+        "https://unlisted.example/offsite.webp",
+        "https://comics.example/wp-content/uploads/ch52/00-FL-creds.webp",
+        "/wp-content/uploads/ch52/03.webp"
+      ]
+    }
+  ]
+});
+</script>

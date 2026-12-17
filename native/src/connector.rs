@@ -136,15 +136,23 @@ pub struct Chapter {
 
 /// Stop parsing when WeebCentral or its edge provider returns an interstitial.
 pub fn validate_site_response(body: &str) -> Result<()> {
+    validate_site_response_for("WeebCentral", body)
+}
+
+/// Stop parsing when a manga site or its edge provider returns a browser
+/// verification / anti-bot interstitial.
+pub fn validate_site_response_for(site: &str, body: &str) -> Result<()> {
     let lower = body.to_ascii_lowercase();
     if lower.contains("cf-chl-")
         || lower.contains("__cf_chl_")
+        || lower.contains("cf-turnstile")
         || (lower.contains("/challenge-platform/") && lower.contains("/orchestrate/"))
         || lower.contains("verify you are human")
         || lower.contains("<title>just a moment")
         || lower.contains("checking your browser")
+        || lower.contains("ddos-guard")
     {
-        bail!("WeebCentral returned a browser verification page; request stopped");
+        bail!("{site} returned a browser verification page; request stopped");
     }
     Ok(())
 }

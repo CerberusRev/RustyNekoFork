@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Phase 2 and Atsu (PR #7) are merged. Phase 3 feasibility (PR #6) is rebased onto `main` and verified.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6)
+**Phase 3 (PR #6) is merged (`4a55f40`). Phase 4 PoC (10 verified native sources via reusable `mangastream` and `madara` engines) and the initial Phase 5 ROG Xbox Ally X release baseline are complete on branch `phase4/mangastream-madara-providers`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6)
 
 ## Recover the exact working state
 
@@ -122,18 +122,40 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
 
 - PR #6 was rebased onto `main` (`139f590`), dropping the superseded `native/src/atsu_prototype.rs` and duplicate `native/fixtures/atsu/*` files and updating [HARUNEKO.md](HARUNEKO.md) and this handoff. Both Windows desktop and Linux headless/container checks passed on `faf6570`. [PR #6 CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50059022288) · [main CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50056560296)
 
-### Next session (Ally X handoff)
+## Phase 4 PoC & Phase 5 Ally X baseline checkpoint
+
+- **Merged base**: PR #6 merged into `main` at `4a55f40`. Work continues on branch `phase4/mangastream-madara-providers`.
+- **Reusable template engines**:
+  - Promoted `mangastream_prototype.rs` to [mangastream.rs](../native/src/mangastream.rs) (config-driven `SiteConfig` + `MangaStream<S>` `Source` adapter, `/?s=` search with covers, list-mode catalog support, configurable chapter selectors for locked-chapter skipping, static images, `<noscript>` fallback, and static `ts_reader.run` JSON parsing with zero JS execution).
+  - Built [madara.rs](../native/src/madara.rs) (config-driven `SiteConfig` + `Madara<S>` `Source` adapter, `/?s=&post_type=wp-manga` search, `ChapterMode::Html` / `AjaxV2` / `AjaxV1`, `select#single-pager` -> `?style=list` fallback, strict HTTPS/host validation, and anti-bot stops).
+  - Offline fixtures live in [native/fixtures/mangastream](../native/fixtures/mangastream) and [native/fixtures/madara](../native/fixtures/madara).
+- **10 verified native sources (Phase 4 PoC milestone)**:
+  - Live-verified 4 additional sources from pinned HaruNeko `835ca75c378c1ffb7230f098c2b65199e51c105b` via native CLI `search`, `chapters`, and full `download --cbz` on 2026-12-17 UTC: **Rackus** (`rackusreads.com`, 9 WebP pages / 3.27 MB CBZ), **ThunderScans** (`en-thunderscans.com`, 13 WebP pages / 2.33 MB CBZ), **LHTranslation** (`lhtranslation.net`, 27 JPEG pages / 28.46 MB CBZ), and **ManhuaHot** (`manhuahot.com`, 4 JPEG pages / 2.66 MB CBZ). Details in [HARUNEKO.md](HARUNEKO.md).
+  - Local Windows verification with Rust 1.100.1 passed `cargo fmt --all -- --check`, both Clippy configurations (`-D warnings`), desktop tests (**226 passed, 0 failed, 4 ignored**), headless tests (**143 passed, 0 failed, 1 ignored**), and headless check.
+- **AVIF decoding evaluation ([media.rs](../native/src/media.rs))**:
+  - `zenavif` / `rav1d-safe`: rejected due to license incompatibility (`AGPL-3.0-only OR LicenseRef-Imazen-Commercial` vs RustyNeko's `Unlicense`).
+  - `image` (`avif-native` / `dav1d`) and `avif-decode` 2.x (`aom-decode`): require C libraries (`libdav1d` / `libaom`) and native C/CMake/NASM build tooling not present in CI or `Dockerfile`.
+  - `avif-decode` 3.0.0 (`BSD-3-Clause` + `rav1d` 1.1.0 `BSD-2-Clause` + `avif-parse` `MPL-2.0`): unconditionally enables `rav1d`'s default `asm` feature on `x86`/`x86_64`, requiring `nasm` at build time (and MSRV 1.98).
+  - Direct `rav1d` (`default-features = false`): only exposes an `unsafe` C-FFI `dav1d_*` interface, requiring custom unsafe FFI + ISOBMFF/grid/alpha/YUV handling.
+  - **Decision**: Keep `media.rs` pure-Rust, zero-C/NASM, and Unlicense-compatible for now; Atsu AVIF CBZ archives remain valid for external AVIF readers and headless browsers, and can be enabled once a permissive pure-Rust no-NASM AVIF decoder is available.
+- **Phase 5 release baseline (ROG Xbox Ally X, measured 2026-12-17 before optimization)**:
+  - **Hardware / environment**: ASUSTeK `ROG Xbox Ally X RC73XA`, AMD Ryzen AI Z2 Extreme (8C/16T), AMD Radeon 890M Graphics (driver `32.0.32029.2010`), 16 GB RAM, Windows 11 Home Single Language (Build 26300), Performance power scheme on battery (71%).
+  - **Test conditions**: Release build (`cargo build --locked --release -p rustyneko`), isolated portable `userdata/` profile (0 bookmarks, empty cache, default 60-minute auto-check, auto-download off), 5 launches + 10 s settle + 20 s idle sampling.
+  - **Executable size**: `24,475,136` bytes (**23.34 MiB / 24.48 MB**) — **passes** 35 MB target (+362 KB over the 5-source build while adding Atsu + MangaStream + Madara + 4 sites).
+  - **Startup time** (`Process.Start` to `MainWindowHandle` + `WaitForInputIdle`, 5 runs): `[1879.6, 452.3, 452.6, 486.0, 435.8]` ms — **median 452.6 ms**, **avg 741.3 ms** (first cold OS load 1.88 s; warm OS cache launches ~0.45 s, **passes** <1 s target).
+  - **Idle GPU**: **0.047% avg** (max 0.331%) — near zero.
+  - **Idle CPU**: **0.572% total system** (9.155% single-core equiv, 3.766 CPU-s over 41.13 s across 16 logical threads) — slightly above the 0.5% target; primary Phase 5 optimization target (inspect `egui` repaint scheduling / background timer wakeups in `gui.rs`).
+  - **Idle RAM**: **117.91 MiB avg Working Set** (max 124.64 MiB), **178.40 MiB avg Private Bytes** — slightly above the 100 MB target; secondary Phase 5 optimization target (inspect `wgpu`/`glow` dual-backend overhead and startup caches).
+
+### Next session (Phase 5 optimization & PR merge)
 
 - **Remaining risks**:
-  - LianScans remains blocked by an upstream image-host outage (no restoration date).
-  - Atsu serves AVIF chapter pages; CBZ archives are valid, but the built-in desktop reader does not decode AVIF yet.
-  - Interactive Windows GUI behavior, live downloads, and Ally X performance targets have not been measured on target hardware.
-- **First tasks on Ally X**:
-  1. Merge [PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6) into `main` (if still open) and pull `main`.
-  2. Promote [mangastream_prototype.rs](../native/src/mangastream_prototype.rs) into a config-driven native `mangastream` template engine and build a config-driven `madara` engine (HTML + AJAX chapter lists, strict HTTPS/host validation, anti-bot stops).
-  3. Live-verify 4+ candidate MangaStream/Madara sites from the pinned HaruNeko inventory with offline fixtures to reach the **10-site Proof of Concept** milestone (Phase 4).
-  4. Optional quick win: evaluate AVIF decoding/transcoding in [media.rs](../native/src/media.rs) so Atsu chapters open directly in the built-in desktop reader, checking Windows release executable size against the 35 MB Phase 5 target.
-  5. Once at 10 verified sites, run the Phase 5 release baseline on the Ally X (cold start, idle RAM/CPU/GPU, `.exe` size) before optimizing.
+  - LianScans remains blocked by an upstream image-host outage.
+  - Atsu serves AVIF pages (valid CBZ, readable in external AVIF viewers and browsers, not yet decoded in the built-in desktop reader due to pure-Rust/license/NASM constraints above).
+  - Idle CPU (0.572%) and Idle RAM (117.9 MiB working set) sit just above the provisional Phase 5 targets (0.5% CPU, 100 MB RAM).
+- **First tasks next session**:
+  1. Push `phase4/mangastream-madara-providers`, open/verify CI PR into `main`, and inspect hosted Windows/Linux/Docker artifacts.
+  2. Profile and optimize idle CPU (<0.5%) and idle RAM (<100 MB) on the Ally X (e.g., eliminate unnecessary idle `request_repaint` wakeups in `gui.rs`, evaluate dropping unused `wgpu`/`glow` backend if only one is needed on Windows), then re-run the same baseline script to compare before/after numbers.
 
 ## Subsequent milestones
 

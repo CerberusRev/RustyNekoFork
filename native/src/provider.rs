@@ -384,6 +384,30 @@ providers! {
         covers: CoverPolicy::Remote { proxy_hosts: &["cdn.atsu.moe"], proxy_path_prefix: Some("/static/posters/") },
         homepage: false
     },
+    [] Rackus => {
+        id: "rackus", alias: "rackus_reads", host: "rackusreads.com", source: crate::mangastream::Rackus,
+        desktop_delay: rackus_ms, headless_delay: rackus_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["rackusreads.com"]), homepage: false
+    },
+    [] ThunderScans => {
+        id: "thunderscans", alias: "thunder_scans", host: "en-thunderscans.com", source: crate::mangastream::ThunderScans,
+        desktop_delay: thunderscans_ms, headless_delay: thunderscans_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["en-thunderscans.com"]), homepage: false
+    },
+    [] LHTranslation => {
+        id: "lhtranslation", alias: "lh_translation", host: "lhtranslation.net", source: crate::madara::LHTranslation,
+        desktop_delay: lhtranslation_ms, headless_delay: lhtranslation_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["lhtranslation.net"]), homepage: false
+    },
+    [] ManhuaHot => {
+        id: "manhuahot", alias: "manhua_hot", host: "manhuahot.com", source: crate::madara::ManhuaHot,
+        desktop_delay: manhuahot_ms, headless_delay: manhuahot_delay_ms,
+        pacing: Pacing::new(1_500, 900),
+        covers: CoverPolicy::hosts(&["manhuahot.com", "cdn.manhuahot.com"]), homepage: false
+    },
     #[cfg(test)] [#[cfg(any())]] #[value(skip)] Fixture => {
         id: "fixture", alias: "fixture_source", host: "fixture.example", source: crate::fixture_provider::Fixture,
         #[serde(skip)] desktop_delay: fixture_ms, headless_delay: fixture_delay_ms,
@@ -466,12 +490,18 @@ mod tests {
             assert_eq!(serde_json::to_value(provider).unwrap(), id);
             assert_eq!(Url::parse(provider.base_url()).unwrap().scheme(), "https");
         }
+        assert_eq!(Provider::ALL.len(), 10);
         for (alias, provider) in [
             ("weeb_central", Provider::WeebCentral),
             ("manga_dex", Provider::MangaDex),
             ("manga_pill", Provider::MangaPill),
             ("manga_dot", Provider::MangaDot),
             ("flame_comics", Provider::FlameComics),
+            ("atsumaru", Provider::Atsu),
+            ("rackus_reads", Provider::Rackus),
+            ("thunder_scans", Provider::ThunderScans),
+            ("lh_translation", Provider::LHTranslation),
+            ("manhua_hot", Provider::ManhuaHot),
         ] {
             assert_eq!(
                 Provider::deserialize(serde_json::json!(alias)).unwrap(),
@@ -518,6 +548,22 @@ mod tests {
             (
                 Provider::FlameComics,
                 "https://cdn.flamecomics.xyz/uploads/images/series/10/cover.webp?2",
+            ),
+            (
+                Provider::Rackus,
+                "https://rackusreads.com/wp-content/uploads/2024/09/cover.webp",
+            ),
+            (
+                Provider::ThunderScans,
+                "https://en-thunderscans.com/wp-content/uploads/2026/03/cover.webp",
+            ),
+            (
+                Provider::LHTranslation,
+                "https://lhtranslation.net/wp-content/uploads/2023/11/cover.jpg",
+            ),
+            (
+                Provider::ManhuaHot,
+                "https://cdn.manhuahot.com/uploads/cover.jpg",
             ),
         ] {
             assert!(provider.search_cover_url(url).is_some());

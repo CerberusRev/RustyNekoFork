@@ -29,11 +29,11 @@ mod headless;
 #[cfg(feature = "gui")]
 mod locale;
 mod logger;
+mod madara;
 mod mangadex;
 mod mangadot;
 mod mangapill;
-#[cfg(test)]
-mod mangastream_prototype;
+mod mangastream;
 mod media;
 mod mihon;
 mod pages;
