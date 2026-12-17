@@ -1850,179 +1850,62 @@ async fn search_manga(
         return (StatusCode::BAD_REQUEST, Json(Vec::<SearchResult>::new())).into_response();
     }
     let _gate = state.request_gate.lock().await;
-    if params.provider == Provider::WeebCentral {
-        tokio::time::sleep(provider_delay(&state, params.provider).await).await;
-        let url = match Url::parse_with_params(
-            "https://weebcentral.com/search/data",
-            &[
-                ("text", query),
-                ("sort", "Best Match"),
-                ("order", "Ascending"),
-                ("official", "Any"),
-                ("display_mode", "Full Display"),
-                ("limit", "32"),
-                ("offset", "0"),
-            ],
-        ) {
-            Ok(url) => url,
-            Err(_) => {
-                return (StatusCode::BAD_REQUEST, Json(Vec::<SearchResult>::new())).into_response()
-            }
-        };
-        let response = state
-            .client
-            .get(url.clone())
-            .header(header::REFERER, "https://weebcentral.com/")
-            .header("hx-request", "true")
-            .header("hx-current-url", "https://weebcentral.com/search")
-            .send()
-            .await;
-        let body = match response.and_then(reqwest::Response::error_for_status) {
-            Ok(response) => match response.text().await {
-                Ok(body) => body,
-                Err(_) => {
-                    return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new()))
-                        .into_response()
-                }
-            },
-            Err(_) => {
-                return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new())).into_response()
-            }
-        };
-        let known_ids: std::collections::HashSet<String> = state
-            .bookmarks
-            .lock()
-            .await
-            .iter()
-            .filter(|bookmark| bookmark.provider == Provider::WeebCentral)
-            .filter_map(|bookmark| series_id(&bookmark.url).ok())
-            .collect();
-        let parsed = match connector::parse_search_results(&body, &url) {
-            Ok(results) => results,
-            Err(_) => {
-                return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new())).into_response()
-            }
-        };
-        let results = parsed
-            .into_iter()
-            .filter_map(|manga| {
-                let id = series_id(&manga.url).ok()?;
-                Some(SearchResult {
-                    title: manga.title,
-                    url: manga.url,
-                    provider: Provider::WeebCentral,
-                    cover_url: manga.cover_url,
-                    bookmarked: known_ids.contains(&id),
-                })
-            })
-            .collect::<Vec<_>>();
-        return (StatusCode::OK, Json(results)).into_response();
-    }
-
-    if params.provider == Provider::MangaPill {
-        tokio::time::sleep(provider_delay(&state, params.provider).await).await;
-        let manga = match crate::mangapill::search(&state.client, query, 32).await {
-            Ok(results) => results,
-            Err(error) => {
-                eprintln!("MangaPill search failed: {error:#}");
-                return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new())).into_response();
-            }
-        };
-        let known_ids: std::collections::HashSet<String> = state
-            .bookmarks
-            .lock()
-            .await
-            .iter()
-            .filter(|bookmark| bookmark.provider == Provider::MangaPill)
-            .filter_map(|bookmark| provider_series_id(bookmark.provider, &bookmark.url).ok())
-            .collect();
-        let results = manga
-            .into_iter()
-            .map(|manga| {
-                let id = manga
-                    .url
-                    .path_segments()
-                    .and_then(|mut segments| segments.nth(1))
-                    .unwrap_or_default()
-                    .to_owned();
-                SearchResult {
-                    title: manga.title,
-                    url: manga.url.to_string(),
-                    provider: Provider::MangaPill,
-                    cover_url: manga.cover_url.map(|url| url.to_string()),
-                    bookmarked: known_ids.contains(&id),
-                }
-            })
-            .collect::<Vec<_>>();
-        return (StatusCode::OK, Json(results)).into_response();
-    }
-
-    if params.provider == Provider::MangaDot {
-        tokio::time::sleep(provider_delay(&state, params.provider).await).await;
-        let mangas = match mangadot::search(&state.client, query, 32).await {
-            Ok(results) => results,
-            Err(error) => {
-                eprintln!("{} search failed: {error:#}", params.provider.label());
-                return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new())).into_response();
-            }
-        };
-        let known_ids: std::collections::HashSet<String> = state
-            .bookmarks
-            .lock()
-            .await
-            .iter()
-            .filter(|bookmark| bookmark.provider == params.provider)
-            .filter_map(|bookmark| provider_series_id(bookmark.provider, &bookmark.url).ok())
-            .collect();
-        let results = mangas
-            .into_iter()
-            .map(|manga| {
-                let id =
-                    provider_series_id(params.provider, manga.url.as_str()).unwrap_or_default();
-                let (title, url, cover_url) = (manga.title, manga.url, manga.cover_url);
-                SearchResult {
-                    title,
-                    url: url.to_string(),
-                    provider: params.provider,
-                    cover_url: cover_url.map(|url| url.to_string()),
-                    bookmarked: known_ids.contains(&id),
-                }
-            })
-            .collect::<Vec<_>>();
-        return (StatusCode::OK, Json(results)).into_response();
-    }
-
-    // MangaDex cover artwork is intentionally not returned to the browser.
-    tokio::time::sleep(provider_delay(&state, Provider::MangaDex).await).await;
-    let manga = match mangadex::search(&state.client, query, 32).await {
-        Ok(results) => results,
+    let provider = params.provider;
+    tokio::time::sleep(provider_delay(&state, provider).await).await;
+    let hits = match provider
+        .search(
+            &state.client,
+            query,
+            32,
+            crate::search::SearchMode::Standard,
+        )
+        .await
+    {
+        Ok(hits) => hits,
         Err(error) => {
-            eprintln!("MangaDex search failed: {error:#}");
+            if provider != Provider::WeebCentral {
+                eprintln!("{} search failed: {error:#}", provider.label());
+            }
             return (StatusCode::BAD_GATEWAY, Json(Vec::<SearchResult>::new())).into_response();
         }
     };
-    let known_ids: std::collections::HashSet<String> = state
+    let known_ids: std::collections::HashSet<_> = state
         .bookmarks
         .lock()
         .await
         .iter()
-        .filter(|bookmark| bookmark.provider == Provider::MangaDex)
-        .filter_map(|bookmark| provider_series_id(bookmark.provider, &bookmark.url).ok())
+        .filter(|b| b.provider == provider)
+        .filter_map(|b| provider_series_id(provider, &b.url).ok())
         .collect();
-    let results = manga
-        .into_iter()
-        .map(|manga| {
-            let url = format!("https://mangadex.org/title/{}", manga.id);
-            SearchResult {
-                title: manga.title,
-                url,
-                provider: Provider::MangaDex,
-                cover_url: None,
-                bookmarked: known_ids.contains(&manga.id.to_ascii_lowercase()),
-            }
+    (
+        StatusCode::OK,
+        Json(web_search_results(provider, hits, &known_ids)),
+    )
+        .into_response()
+}
+
+fn web_search_results(
+    provider: Provider,
+    hits: Vec<crate::search::SearchHit>,
+    known_ids: &std::collections::HashSet<String>,
+) -> Vec<SearchResult> {
+    hits.into_iter()
+        .filter_map(|hit| {
+            let id = provider_series_id(provider, &hit.url).ok()?;
+            Some(SearchResult {
+                title: hit.title,
+                url: hit.url,
+                provider,
+                // Never send MangaDex artwork to the dashboard.
+                cover_url: if provider == Provider::MangaDex {
+                    None
+                } else {
+                    hit.cover_url
+                },
+                bookmarked: known_ids.contains(&id),
+            })
         })
-        .collect::<Vec<_>>();
-    (StatusCode::OK, Json(results)).into_response()
+        .collect()
 }
 
 fn resolve_destination(state: &AppState, path: &Path) -> Option<PathBuf> {
@@ -2485,10 +2368,6 @@ async fn remove_bookmark_inner(state: &AppState, provider: Provider, id: &str) -
 
 async fn get_activity(State(state): State<AppState>) -> Json<Vec<ActivityItem>> {
     Json(state.activity.lock().await.clone())
-}
-
-fn series_id(raw: &str) -> Result<String> {
-    connector::series_id_from_str(raw)
 }
 
 fn provider_series_id(provider: Provider, raw: &str) -> Result<String> {
@@ -4197,6 +4076,30 @@ mod library_reader_tests {
         assert!(page.contains(env!("CARGO_PKG_VERSION")));
         assert!(!page.contains("__RUSTYNEKO_VERSION__"));
         assert!(!page.contains("__RUSTYNEKO_BUILD_DATE__"));
+    }
+
+    #[test]
+    fn web_search_validates_source_and_normalizes_bookmark_ids() {
+        let id = "abcdef12-3456-7890-abcd-1234567890ab";
+        let hit = |url| crate::search::SearchHit {
+            title: "Example".into(),
+            url,
+            cover_url: Some("https://example.org/cover.jpg".into()),
+        };
+        let hits = vec![
+            hit(format!("https://mangadex.org/title/{}", id.to_uppercase())),
+            hit("https://mangapill.com/manga/123".into()),
+        ];
+        let results = web_search_results(Provider::MangaDex, hits, &[id.to_owned()].into());
+        assert_eq!(results.len(), 1);
+        assert!(results[0].bookmarked);
+        assert!(results[0].cover_url.is_none());
+        for provider in [Provider::MangaDot, Provider::MangaPill] {
+            let hits = vec![hit(format!("{}manga/123/title", provider.base_url()))];
+            let results = web_search_results(provider, hits, &["123".to_owned()].into());
+            assert!(results[0].bookmarked);
+            assert!(results[0].cover_url.is_some());
+        }
     }
 
     #[test]

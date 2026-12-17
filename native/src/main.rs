@@ -33,13 +33,12 @@ mod provider;
 use provider::Provider;
 #[cfg(feature = "gui")]
 mod reader;
+mod search;
 mod storage;
 #[cfg(test)]
 mod test_support;
 #[cfg(feature = "gui")]
 mod theme;
-
-const BASE: &str = "https://weebcentral.com";
 
 #[derive(Debug, Parser)]
 #[command(version, about = "RustyNeko native manga library and downloader")]
@@ -113,59 +112,21 @@ async fn search(client: &Client, provider: Provider, query: &str, limit: usize) 
     if limit == 0 {
         return Ok(());
     }
-    if provider == Provider::MangaDex {
-        let results = mangadex::search(client, query, limit).await?;
-        for result in &results {
-            println!("{}\thttps://mangadex.org/title/{}", result.title, result.id);
-        }
-        if results.is_empty() {
-            println!("No MangaDex results.");
-        }
-        return Ok(());
+    let hits = provider
+        .search(client, query, limit, search::SearchMode::Standard)
+        .await?;
+    for hit in &hits {
+        println!("{}\t{}", hit.title, hit.url);
     }
-    if provider == Provider::MangaPill {
-        let results = mangapill::search(client, query, limit).await?;
-        for manga in &results {
-            println!("{}\t{}", manga.title, manga.url);
+    if hits.is_empty() {
+        if provider == Provider::WeebCentral {
+            let url = search::weebcentral_url(query, limit)?;
+            println!(
+                "No results (the WeebCentral page structure may have changed). Request: {url}"
+            );
+        } else {
+            println!("No {} results.", provider.label());
         }
-        if results.is_empty() {
-            println!("No MangaPill results.");
-        }
-        return Ok(());
-    }
-    if provider == Provider::MangaDot {
-        let results = mangadot::search(client, query, limit).await?;
-        for manga in &results {
-            println!("{}\t{}", manga.title, manga.url);
-        }
-        if results.is_empty() {
-            println!("No MangaDot results.");
-        }
-        return Ok(());
-    }
-    let url = Url::parse_with_params(
-        &format!("{BASE}/search/data"),
-        &[
-            ("text", query),
-            ("sort", "Best Match"),
-            ("order", "Ascending"),
-            ("official", "Any"),
-            ("display_mode", "Full Display"),
-            ("limit", &limit.to_string()),
-            ("offset", "0"),
-        ],
-    )?;
-    let request = client
-        .get(url.clone())
-        .header("hx-current-url", format!("{BASE}/search"));
-    let response = request.send().await?.error_for_status()?;
-    let body = response.text().await?;
-    let results = connector::parse_search_results(&body, &url)?;
-    for result in results.iter().take(limit) {
-        println!("{}\t{}", result.title, result.url);
-    }
-    if results.is_empty() {
-        println!("No results (the WeebCentral page structure may have changed). Request: {url}");
     }
     Ok(())
 }
