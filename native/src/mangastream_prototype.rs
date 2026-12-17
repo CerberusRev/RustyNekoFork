@@ -2,7 +2,7 @@
 use crate::{chapters::RemoteChapter, connector::validate_site_response, search::SearchHit};
 use anyhow::{ensure, Result};
 use reqwest::Url;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use std::collections::HashSet;
 
 fn catalog(body: &str, base: &Url) -> Result<Vec<SearchHit>> {
@@ -65,28 +65,45 @@ fn chapters(body: &str, base: &Url) -> Result<Vec<RemoteChapter>> {
 fn pages(body: &str, base: &Url, image_hosts: &[&str]) -> Result<Vec<Url>> {
     validate_site_response(body)?;
     let document = Html::parse_document(body);
-    let images = Selector::parse(
-        r#"div#readarea img[src]:not([src=""]),
-           div#readerarea img[src]:not([src=""]),
-           div.reader-area img[src]:not([src=""])"#,
-    )
-    .unwrap();
-    let mut seen = HashSet::new();
-    let pages: Vec<_> = document
-        .select(&images)
-        .filter_map(|image| {
-            let raw = ["data-lazy-src", "data-src", "original", "src"]
-                .into_iter()
-                .filter_map(|attribute| image.value().attr(attribute))
-                .map(str::trim)
-                .find(|value| !value.is_empty())?;
-            let url = https_link(base, raw)?;
-            let allowed = url.origin() == base.origin() || image_hosts.contains(&url.host_str()?);
-            (allowed && seen.insert(url.clone())).then_some(url)
-        })
+    const READER: &str = "div:is(#readarea, #readerarea, .reader-area)";
+    const IMAGE: &str = r#"img[src]:not([src=""])"#;
+    let reader_images = Selector::parse(&format!("{READER} {IMAGE}")).unwrap();
+
+    let mut pages: Vec<_> = document
+        .select(&reader_images)
+        .filter_map(|image| page_link(image, base, image_hosts))
         .collect();
+
+    if pages.is_empty() {
+        // With scripting enabled in the HTML parser, noscript bodies are text.
+        // Parse only the reader's own fallback as HTML to recover its images.
+        let fallback = Selector::parse(&format!("{READER} noscript")).unwrap();
+        let images = Selector::parse(IMAGE).unwrap();
+        for element in document.select(&fallback) {
+            let fragment = Html::parse_fragment(&element.text().collect::<String>());
+            pages.extend(
+                fragment
+                    .select(&images)
+                    .filter_map(|image| page_link(image, base, image_hosts)),
+            );
+        }
+    }
+
+    let mut seen = HashSet::new();
+    pages.retain(|url| seen.insert(url.clone()));
     ensure!(!pages.is_empty(), "no static MangaStream pages found");
     Ok(pages)
+}
+
+fn page_link(image: ElementRef<'_>, base: &Url, image_hosts: &[&str]) -> Option<Url> {
+    let raw = ["data-lazy-src", "data-src", "original", "src"]
+        .into_iter()
+        .filter_map(|attribute| image.value().attr(attribute))
+        .map(str::trim)
+        .find(|value| !value.is_empty())?;
+    let url = https_link(base, raw)?;
+    let allowed = url.origin() == base.origin() || image_hosts.contains(&url.host_str()?);
+    allowed.then_some(url)
 }
 
 fn https_link(base: &Url, raw: &str) -> Option<Url> {
@@ -152,6 +169,24 @@ fn mangastream_pipeline_preserves_ids_titles_and_page_order() -> Result<()> {
             "https://comics.example/media/2.webp",
             "https://comics.example/cobalt-library-chapter-12/relative.webp",
             "https://comics.example/media/last.webp",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn mangastream_reads_noscript_fallback_in_order() -> Result<()> {
+    let base = Url::parse("https://comics.example/chapter/")?;
+    let images = pages(
+        include_str!("../fixtures/mangastream/chapter-noscript.html"),
+        &base,
+        &["pages.example"],
+    )?;
+    assert_eq!(
+        images.iter().map(Url::as_str).collect::<Vec<_>>(),
+        [
+            "https://pages.example/10.jpg?w=1000&format=jpg",
+            "https://comics.example/media/2.jpg",
         ]
     );
     Ok(())
