@@ -188,6 +188,13 @@ mod tests {
                 true,
                 900,
             ),
+            (
+                Provider::MangaKatana,
+                "manga/one-piece.49/c1201",
+                1500,
+                true,
+                900,
+            ),
         ] {
             let url = Url::parse(provider.base_url()).unwrap().join(path).unwrap();
             let chapter = provider.chapter(&url).unwrap();

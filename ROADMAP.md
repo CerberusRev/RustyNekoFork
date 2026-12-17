@@ -1,6 +1,6 @@
 # RustyNekoFork roadmap
 
-The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. Twenty-five native sources are currently verified across 6 bespoke connectors and 4 reusable template engines (`mangastream`, `madara`, `guya`, `pizzareader`).
+The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. Twenty-six native sources are currently verified across 7 bespoke connectors and 4 reusable template engines (`mangastream`, `madara`, `guya`, `pizzareader`).
 
 | Phase | Work | Completion evidence |
 | --- | --- | --- |
