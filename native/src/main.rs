@@ -32,6 +32,8 @@ mod logger;
 mod mangadex;
 mod mangadot;
 mod mangapill;
+#[cfg(test)]
+mod mangastream_prototype;
 mod media;
 mod mihon;
 mod pages;

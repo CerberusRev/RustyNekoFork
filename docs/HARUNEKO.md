@@ -1,0 +1,63 @@
+# HaruNeko connector feasibility
+
+This audit uses HaruNeko revision [`835ca75c378c1ffb7230f098c2b65199e51c105b`](https://github.com/manga-download/haruneko/tree/835ca75c378c1ffb7230f098c2b65199e51c105b), dated 2026-12-17. The prototype covers the default static HTML subset of WordPress MangaStream using RustyNeko's existing Rust HTML parser and data types.
+
+## Licensing and attribution
+
+The pinned HaruNeko tree has a root Unlicense, the same license RustyNeko declares. For this prototype the reused material is the MangaStream CSS selectors and the image attribute priority. Keep the pinned upstream reference with this work if the parser is later promoted. The HTML fixtures are original and use reserved example domains. No upstream JavaScript, theme code, site assets, or manga pages are included. [HaruNeko Unlicense](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/UNLICENSE) · [MangaStream decorators](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/decorators/WordPressMangaStream.ts) · [RustyNeko license](../UNLICENSE)
+
+Before reusing other families, inspect the selected files and any external code or assets they call or carry. This audit covers the upstream license and the material used in this prototype.
+
+## Inventory and compatibility
+
+The pinned tree contains 797 top-level TypeScript modules in `web/src/engine/websites` after excluding `_index.ts` and `*_e2e.ts`. Of those, 549 explicitly use the manga media tag. Their direct imports reference 32 distinct template helpers and 10 distinct decorator families, excluding `Common`. At least one such reference appears in 271 manga-tagged modules. Some modules import from more than one family, so the rows overlap.
+
+| Family or group | Manga-tagged modules | Porting implications |
+| --- | ---: | --- |
+| WordPress Madara | 74 | CSS and AJAX variants share a helper. Review each site's listing and reader path. Some reader variants use site scripts. |
+| WordPress MangaStream | 35 | Two modules use the default CSS catalog, chapter and page methods without fetch overrides. This is the subset prototyped here. |
+| ComiciViewer | 18 | Uses JSON alongside browser initialization. A native port needs independent evidence that its public workflow works without browser state. |
+| CoreView | 18 | Viewer helper usage is a lead. Individual site setup and image access still need review. |
+| NiaddBase | 14 | HTML parsing and browser-assisted paths coexist. Review the page path selected by each site. |
+| Grouple | 12 | Check mirror and per-site overrides before grouping sites under one native implementation. |
+| Other named helpers | 102 | The remaining 36 helpers include static HTML, AJAX or JSON, and browser-dependent code. Classify the actual catalog, chapter and page path for each candidate. |
+| No named family import | 278 modules | Includes standalone connectors, modules using only `Common`, and reuse outside the direct relative imports counted here. |
+
+The counts measure source references. Live availability, permissions, language coverage and compatibility with the native downloader still need independent checks. Prioritize public HTML or JSON routes covered by fixtures. Defer variants that require a login, verification, paywall, DRM, or execution of site code.
+
+### Reproduce the counts
+
+Run this from the pinned HaruNeko checkout with Python 3. It inspects text without running upstream code.
+
+```python
+from collections import Counter
+from pathlib import Path
+import re
+
+root = Path("web/src/engine/websites")
+modules = [
+    path for path in root.glob("*.ts")
+    if path.stem != "_index" and not path.stem.endswith("_e2e")
+]
+manga = {}
+for path in modules:
+    source = path.read_text(encoding="utf-8-sig")
+    if re.search(r"\bTags\.Media\.Manga\b", source):
+        manga[path.stem] = source
+
+family_import = re.compile(r"""\bfrom\s*['"]\./(templates|decorators)/([\w]+)['"]""")
+references = {
+    site: {(kind, family) for kind, family in family_import.findall(source) if family != "Common"}
+    for site, source in manga.items()
+}
+print(len(modules), len(manga), sum(bool(refs) for refs in references.values()))
+print(Counter(pair for refs in references.values() for pair in refs).most_common())
+```
+
+## Offline prototype
+
+The [Rust parser](../native/src/mangastream_prototype.rs) takes HTML for the catalog, series and reader and returns RustyNeko search hits, chapter metadata and ordered page URLs. The [fixtures](../native/fixtures/mangastream) cover duplicate links, cross-origin URLs, alternate ports, credentials, tracking parameters, relative image paths, and lazy image attributes. The parser stops at verification interstitials and reports a reader without static images. This work runs in Cargo tests with either feature configuration.
+
+LianScans and Stray Fansub use the three default CSS methods and have no site-specific fetch overrides in their pinned connector declarations. The upstream Stray Fansub test omits its image assertion because login is required. Treat LianScans as the first candidate for a separate live check of public catalog, chapter and page responses. The prototype registers no production provider. [LianScans declaration](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/LianScans.ts) · [Stray Fansub fixture](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/StrayFansub_e2e.ts)
+
+The next evidence for Phase 4 is a dated public-source smoke test that records catalog reachability, usable search, chapter order, and an image transfer. Keep conversion as a development-time option if more sites demonstrate the same template behavior in fixtures.
