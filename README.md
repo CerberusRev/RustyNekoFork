@@ -7,10 +7,19 @@ See [fork builds](https://github.com/CerberusRev/RustyNekoFork/actions), [develo
 
 RustyNeko is a native Rust rewrite of the manga library manager and downloader
 inspired by **[HakuNeko](https://github.com/manga-download/hakuneko)**.
-The desktop app, CLI, and headless server share four manga connectors.
-WeebCentral is the default, with MangaDex, MangaPill, and MangaDot also
+The desktop app, CLI, and headless server share five manga connectors.
+WeebCentral is the default, with MangaDex, MangaPill, MangaDot, and Flame Comics also
 available. **Agents can control RustyNeko** through the CLI or the headless
 HTTP API.
+
+### Flame Comics
+
+Paste `https://flamecomics.xyz/` into desktop or dashboard search for a combined list from Latest, Popular and Staff Picks. Choose **FlameComics** and enter a title to search the wider comics catalog. Novels are excluded.
+
+```sh
+rustyneko search --provider flamecomics "Omniscient Reader"
+rustyneko chapters --provider flamecomics https://flamecomics.xyz/series/2
+```
 
 ## Inspiration & Credits
 
@@ -38,7 +47,7 @@ cargo run -p rustyneko -- read "mangas/20th Century Boys/Chapter 1.cbz"
   carousels. Each carousel has its own refresh button and cached results.
 - **Chapters** — The sort button cycles through connector order, reverse
   connector order, A–Z, and Z–A. The list shows publication dates from
-  WeebCentral and MangaDex and the date added on MangaDot when available.
+  WeebCentral, MangaDex and Flame Comics and the date added on MangaDot when available.
   MangaDex chapters default to English. Choose another available filter in
   Settings. Scanlation group names appear in the chapter list and CBZ metadata.
 - **Settings and reader** — English is the default, with French available in

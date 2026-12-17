@@ -65,6 +65,7 @@ struct RuntimeSettings {
     mangadex_delay_ms: u64,
     mangapill_delay_ms: u64,
     mangadot_delay_ms: u64,
+    flamecomics_delay_ms: u64,
 }
 
 impl Default for RuntimeSettings {
@@ -80,6 +81,7 @@ impl Default for RuntimeSettings {
             mangadex_delay_ms: delays.for_provider(Provider::MangaDex),
             mangapill_delay_ms: delays.for_provider(Provider::MangaPill),
             mangadot_delay_ms: delays.for_provider(Provider::MangaDot),
+            flamecomics_delay_ms: delays.for_provider(Provider::FlameComics),
         }
     }
 }
@@ -108,6 +110,7 @@ impl RuntimeSettings {
             mangadex_delay_ms: config.connector_delays.for_provider(Provider::MangaDex),
             mangapill_delay_ms: config.connector_delays.for_provider(Provider::MangaPill),
             mangadot_delay_ms: config.connector_delays.for_provider(Provider::MangaDot),
+            flamecomics_delay_ms: config.connector_delays.for_provider(Provider::FlameComics),
         }
     }
 
@@ -127,6 +130,7 @@ impl RuntimeSettings {
         self.mangadex_delay_ms = self.mangadex_delay_ms.clamp(1_600, 60_000);
         self.mangapill_delay_ms = self.mangapill_delay_ms.clamp(900, 60_000);
         self.mangadot_delay_ms = self.mangadot_delay_ms.clamp(900, 60_000);
+        self.flamecomics_delay_ms = self.flamecomics_delay_ms.clamp(900, 60_000);
         Ok(self)
     }
 
@@ -136,6 +140,7 @@ impl RuntimeSettings {
             Provider::MangaDex => self.mangadex_delay_ms.max(1_600),
             Provider::MangaPill => self.mangapill_delay_ms.max(900),
             Provider::MangaDot => self.mangadot_delay_ms.max(900),
+            Provider::FlameComics => self.flamecomics_delay_ms.max(900),
         }
     }
 
@@ -487,6 +492,7 @@ pub struct ConnectorDelays {
     pub mangadex_ms: u64,
     pub mangapill_ms: u64,
     pub mangadot_ms: u64,
+    pub flamecomics_ms: u64,
 }
 
 impl Default for ConnectorDelays {
@@ -497,6 +503,7 @@ impl Default for ConnectorDelays {
             mangadex_ms: Provider::MangaDex.default_request_delay_ms(),
             mangapill_ms: Provider::MangaPill.default_request_delay_ms(),
             mangadot_ms: Provider::MangaDot.default_request_delay_ms(),
+            flamecomics_ms: Provider::FlameComics.default_request_delay_ms(),
         }
     }
 }
@@ -518,6 +525,8 @@ impl ConnectorDelays {
                 .unwrap_or_else(|| base(defaults.mangapill_ms)),
             mangadot_ms: env_u64_opt("RUSTYNEKO_MANGADOT_DELAY_MS")
                 .unwrap_or_else(|| base(defaults.mangadot_ms)),
+            flamecomics_ms: env_u64_opt("RUSTYNEKO_FLAMECOMICS_DELAY_MS")
+                .unwrap_or_else(|| base(defaults.flamecomics_ms)),
         }
     }
 
@@ -527,6 +536,7 @@ impl ConnectorDelays {
             Provider::MangaDex => self.mangadex_ms.max(1_600),
             Provider::MangaPill => self.mangapill_ms.max(900),
             Provider::MangaDot => self.mangadot_ms.max(900),
+            Provider::FlameComics => self.flamecomics_ms.max(900),
         }
     }
 }
@@ -1741,6 +1751,11 @@ fn validated_cover_url(provider: Provider, raw: &str) -> Option<Url> {
         ),
         Provider::MangaDex => false,
         Provider::MangaDot => matches!(cover.host_str(), Some("mangadot.net" | "mangadot.to")),
+        Provider::FlameComics => {
+            cover.host_str() == Some("cdn.flamecomics.xyz")
+                && cover.port().is_none()
+                && cover.path().starts_with("/uploads/images/series/")
+        }
     };
     allowed_host.then_some(cover)
 }

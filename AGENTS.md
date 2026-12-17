@@ -21,6 +21,7 @@ downloader.
   2. **MangaDex** (official v5 API + `@Home`)
   3. **MangaPill** (HTML scraping based on HaruNeko selectors)
   4. **MangaDot** (`mangadot.rs`)
+  5. **Flame Comics** (`flamecomics.rs`)
 - **Mihon / Tachiyomi compatibility** (`mihon.rs`): Pure-Rust `.tachibk` /
   `.proto.gz` backup import mapped to native RustyNeko providers (no JVM or
   Android APK execution).
@@ -37,7 +38,7 @@ The single `rustyneko` binary exposes multiple modes via `clap`
 | **Desktop GUI** | `cargo run -p rustyneko -- ui` | `gui` (default) | Native `eframe` / `egui` 0.29 UI (library, search, discovery, CBZ downloads, built-in reader, themes). |
 | **Direct CBZ Reader** | `cargo run -p rustyneko -- read <path.cbz>` | `gui` (default) | Opens a `.cbz` archive or chapter directory directly in the lightweight `egui` reader. |
 | **Headless Server** | `cargo run --no-default-features -p rustyneko -- headless --bind 127.0.0.1:8765` | none (`--no-default-features`) | `axum` HTTP server + periodic scheduler + embedded web dashboard and JSON API. |
-| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider weebcentral\|mangadex\|mangapill\|mangadot`. |
+| **CLI** | `search`, `chapters`, `download [--cbz]`, `import-tachibk` | none | Terminal commands supporting `--provider weebcentral\|mangadex\|mangapill\|mangadot\|flamecomics`. |
 
 ---
 
@@ -108,13 +109,14 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 | File | Responsibility |
 | :--- | :--- |
 | `main.rs` | CLI entrypoint (`clap`), `reqwest` client setup, dispatches `ui`, `read`, `headless`, `search`, `chapters`, `download`, `import-tachibk`. |
-| `provider.rs` | `Provider` enum (`WeebCentral`, `MangaDex`, `MangaPill`, `MangaDot`), strict HTTPS series/chapter URL validation, chapter markers. |
+| `provider.rs` | `Provider` enum (`WeebCentral`, `MangaDex`, `MangaPill`, `MangaDot`, `FlameComics`), strict HTTPS series/chapter URL validation, chapter markers. |
 | `search.rs` | Shared `Provider::search` dispatch and `SearchHit` conversions for desktop, CLI and dashboard. |
 | `chapters.rs` | Validated series and chapter listing, shared IDs, dates and MangaDex metadata. |
 | `pages.rs` | Validated chapter references, page URL resolution and transfer options for the CLI and desktop. |
 | `connector.rs` | Side-effect-free HTML parsers (`scraper`) for **WeebCentral** (`parse_search_results`, `parse_homepage_results`, `parse_chapters`, `parse_image_urls`), anti-bot interstitial detection (`validate_site_response`), magic-byte image extension detection (`image_extension_from_content`). |
 | `mangadex.rs` | MangaDex v5 API client (`search`, `list_chapters`, `chapter_pages` via `@Home`), `429 Retry-After` handling, strict `@Home` host validation (`uploads.mangadex.org`, `*.mangadex.network`), scanlation group preservation. |
 | `mangapill.rs` | **MangaPill** HTML connector (`search`, `list_chapters`, `page_urls`), off-site redirect blocking, anti-bot detection. |
+| `flamecomics.rs` | Flame Comics Next.js homepage and catalog data, release dates and numerically indexed CDN pages. |
 | `mangadot.rs` | **MangaDot** connector (`search`, `list_chapters`, `page_urls`), URL validation and chapter parsing. |
 | `archive.rs` | Atomic `.cbz` creation (`publish_cbz` via temporary file + `validate_generated_pages`, `ComicInfo.xml` generation), Windows/POSIX path sanitization (`safe_path_component`), existing download detection (RustyNeko + legacy HakuNeko `Series/Chapter X.cbz` layout). |
 | `downloader.rs` | Shared sequential page downloader for the CLI and desktop, with per-page pacing, transient HTTP retries, and HTML/empty-page validation. JPEG XL pages are converted to WebP when decoding succeeds. |
@@ -152,7 +154,7 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
     - `RUSTYNEKO_EXPORT_CBZ` (`true`/`false`)
     - `RUSTYNEKO_STAGING_DIR` (temporary chapter pages, defaults to `<download_dir>/.staging`)
     - `RUSTYNEKO_REQUEST_DELAY_MS` (optional legacy base delay for every connector without a dedicated value; unset keeps the per-connector defaults, and the generic request delay falls back to `1200`)
-    - `RUSTYNEKO_WEEBCENTRAL_DELAY_MS`, `RUSTYNEKO_MANGADEX_DELAY_MS`, `RUSTYNEKO_MANGAPILL_DELAY_MS`, `RUSTYNEKO_MANGADOT_DELAY_MS` (per-connector overrides; defaults match the desktop preferences: 2,500 / 1,600 / 1,200 / 1,200 ms. Empty falls back to the base delay or these defaults.)
+    - `RUSTYNEKO_WEEBCENTRAL_DELAY_MS`, `RUSTYNEKO_MANGADEX_DELAY_MS`, `RUSTYNEKO_MANGAPILL_DELAY_MS`, `RUSTYNEKO_MANGADOT_DELAY_MS`, `RUSTYNEKO_FLAMECOMICS_DELAY_MS` (per-connector overrides; defaults match the desktop preferences: 2,500 / 1,600 / 1,200 / 1,200 / 1,500 ms. Empty falls back to the base delay or these defaults.)
     - `RUSTYNEKO_AUTH_TOKEN` (optional shared secret; when unset the API is open and should stay on loopback)
     - `RUSTYNEKO_AUTH_TOKEN_FILE` (read the token from a Docker secret; takes precedence over `RUSTYNEKO_AUTH_TOKEN`)
     - `RUSTYNEKO_ALLOWED_HOSTS` (extra comma-separated `Host` values for a reverse proxy)
@@ -170,8 +172,8 @@ See the [Docker guide](docs/DOCKER.md) for deployment and API access.
 
 1. **No anti-bot / CAPTCHA bypassing**: If a site returns an interstitial (Cloudflare, "Verify you are human", etc.), the request **must stop cleanly** with a clear error (`validate_site_response` / `validate_response`).
 2. **Request pacing**. The shared request defaults are 2,500 ms for WeebCentral,
-   1,600 ms for MangaDex, and 1,200 ms for MangaPill and MangaDot. The headless
-   service floors its per-connector delays at 900 / 1,600 / 900 / 900 ms.
+   1,600 ms for MangaDex, 1,200 ms for MangaPill and MangaDot, and 1,500 ms for Flame Comics. The headless
+   service floors its per-connector delays at 900 / 1,600 / 900 / 900 / 900 ms.
    The desktop's WeebCentral chapter delay and MangaDex page delay can be zero.
    Desktop WeebCentral page transfers have no added delay, while desktop
    MangaDex `@Home` pages default to 500 ms. CLI WeebCentral pages use 1,200 ms,
@@ -215,7 +217,7 @@ cargo test --locked -p rustyneko --no-default-features
 cargo check --locked --no-default-features -p rustyneko
 ```
 
-`#[ignore]` tests exist for live WeebCentral verification (run manually only when needed).
+`#[ignore]` tests exist for live WeebCentral and Flame Comics verification (run manually only when needed).
 
 Unit tests redirect every default data and configuration path to
 `%TEMP%\rustyneko-tests-<pid>` (`test_support.rs`). Do not point test-created

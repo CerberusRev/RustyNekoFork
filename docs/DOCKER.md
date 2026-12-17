@@ -111,10 +111,11 @@ browser's timezone, so no `TZ` setting is needed.
 | `RUSTYNEKO_AUTO_DOWNLOAD` | `false` | Set to `true` to download new chapters found during checks, including scheduled checks |
 | `RUSTYNEKO_EXPORT_CBZ` | `true` | Package downloaded chapters as CBZ archives |
 | `RUSTYNEKO_STAGING_DIR` | `/downloads/.staging` | Container path for temporary chapter pages before CBZ publication. Point it to a writable mounted path with enough space. When running directly, the default is `<RUSTYNEKO_DOWNLOAD_DIR>/.staging`. |
-| `RUSTYNEKO_REQUEST_DELAY_MS` | unset | Optional legacy base delay for every connector without a dedicated value. When empty or unset, each connector keeps its desktop default below. Enforced floors still apply (900 ms for WeebCentral, 1,600 ms for MangaDex, 900 ms for MangaPill and MangaDot). |
+| `RUSTYNEKO_REQUEST_DELAY_MS` | unset | Optional legacy base delay for every connector without a dedicated value. When empty or unset, each connector keeps its desktop default below. Enforced floors still apply (900 ms for WeebCentral, 1,600 ms for MangaDex, 900 ms for MangaPill, MangaDot and Flame Comics). |
 | `RUSTYNEKO_WEEBCENTRAL_DELAY_MS` | `2500` | WeebCentral pacing (same default as the desktop app). Empty falls back to the base delay or 2,500 ms; the 900 ms floor still applies. |
 | `RUSTYNEKO_MANGADEX_DELAY_MS` | `1600` | MangaDex pacing; the code enforces a 1,600 ms floor. Empty falls back to the base delay or 1,600 ms. |
 | `RUSTYNEKO_MANGAPILL_DELAY_MS` | `1200` | MangaPill pacing; the code enforces a 900 ms floor. Empty falls back to the base delay or 1,200 ms. |
+| `RUSTYNEKO_FLAMECOMICS_DELAY_MS` | `1500` | Flame Comics pacing with a 900 ms floor. |
 | `RUSTYNEKO_MANGADOT_DELAY_MS` | `1200` | MangaDot pacing; the code enforces a 900 ms floor. Empty falls back to the base delay or 1,200 ms. |
 | `RUSTYNEKO_MANGADEX_LANG` | `en` | MangaDex translated-language filter. `all` or an empty value includes every language. |
 | `RUSTYNEKO_LOG_ENABLED` | `false` | Write `rustyneko.log` under the data directory (`/config` in the container) |

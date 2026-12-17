@@ -122,6 +122,7 @@ impl SeriesRef {
                 .into_iter()
                 .map(Into::into)
                 .collect(),
+            Provider::FlameComics => crate::flamecomics::list_chapters(client, &self.url).await?,
             Provider::MangaDot => mangadot::list_chapters(client, self.url.as_str())
                 .await?
                 .into_iter()

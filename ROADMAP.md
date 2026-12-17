@@ -1,6 +1,6 @@
 # RustyNekoFork roadmap
 
-The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. The four current sources are WeebCentral, MangaDex, MangaPill and MangaDot.
+The fork focuses on manga website coverage, compatibility with existing libraries and low resource use on Windows handhelds. Keep the desktop app native, the CLI scriptable and the Linux service optional. The five current sources are WeebCentral, MangaDex, MangaPill, MangaDot and Flame Comics.
 
 | Phase | Work | Completion evidence |
 | --- | --- | --- |

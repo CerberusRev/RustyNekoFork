@@ -58,6 +58,7 @@ providers! {
     MangaDex => ("mangadex", "manga_dex", "mangadex.org", 1_600),
     MangaPill => ("mangapill", "manga_pill", "mangapill.com", 1_200),
     MangaDot => ("mangadot", "manga_dot", "mangadot.net", 1_200),
+    FlameComics => ("flamecomics", "flame_comics", "flamecomics.xyz", 1_500),
 }
 
 impl Provider {
@@ -80,6 +81,7 @@ impl Provider {
             Self::MangaDex if url.scheme() == "https" && url.host_str() == Some("mangadex.org") => {
                 series_path_id(url, "title")
             }
+            Self::FlameComics => crate::flamecomics::series_id(url),
             Self::MangaPill if url.host_str() == Some("mangapill.com") => manga_pill_series_id(url),
             Self::MangaDot
                 if url.scheme() == "https" && url.host_str().is_some_and(mangadot_host) =>
@@ -106,6 +108,7 @@ impl Provider {
             Self::MangaDex if url.scheme() == "https" && url.host_str() == Some("mangadex.org") => {
                 series_path_id(url, "chapter")
             }
+            Self::FlameComics => crate::flamecomics::chapter_id(url),
             Self::MangaPill
                 if url.scheme() == "https" && url.host_str() == Some("mangapill.com") =>
             {
@@ -225,6 +228,7 @@ mod tests {
             ("manga_dex", Provider::MangaDex),
             ("manga_pill", Provider::MangaPill),
             ("manga_dot", Provider::MangaDot),
+            ("flame_comics", Provider::FlameComics),
         ] {
             assert_eq!(
                 Provider::deserialize(serde_json::json!(alias)).unwrap(),

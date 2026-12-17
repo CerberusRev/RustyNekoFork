@@ -43,6 +43,7 @@ main{max-width:1450px;margin:auto;padding:36px 5vw 70px}.page{display:none}.page
     <div class="settings-field"><label for="delay-mangadex">Délai MangaDex (ms)</label><input id="delay-mangadex" class="input" type="number" min="1600" max="60000" step="100" required></div>
     <div class="settings-field"><label for="delay-mangapill">Délai MangaPill (ms)</label><input id="delay-mangapill" class="input" type="number" min="900" max="60000" step="100" required></div>
     <div class="settings-field"><label for="delay-mangadot">Délai MangaDot (ms)</label><input id="delay-mangadot" class="input" type="number" min="900" max="60000" step="100" required></div>
+    <div class="settings-field"><label for="delay-flamecomics">Délai FlameComics (ms)</label><input id="delay-flamecomics" class="input" type="number" min="900" max="60000" step="100" required></div>
   </div>
   <div class="admin-actions" style="margin-top:4px"><button id="settings-save">Enregistrer les paramètres</button><span id="settings-status" class="note" role="status" aria-live="polite"></span></div>
 </form>
@@ -144,6 +145,7 @@ const staticTranslations = new Map(Object.entries({
     "Délai MangaDex (ms)": "MangaDex delay (ms)",
     "Délai MangaPill (ms)": "MangaPill delay (ms)",
     "Délai MangaDot (ms)": "MangaDot delay (ms)",
+    "Délai FlameComics (ms)": "FlameComics delay (ms)",
     "Enregistrer les paramètres": "Save settings",
     "Prochaine vérification automatique": "Next automatic check",
     "Dossier de sortie": "Output folder",
@@ -450,6 +452,7 @@ async function saveSettings(event){
             mangadex_delay_ms:Math.max(1600,Math.round($('delay-mangadex').valueAsNumber||1600)),
             mangapill_delay_ms:Math.max(900,Math.round($('delay-mangapill').valueAsNumber||900)),
             mangadot_delay_ms:Math.max(900,Math.round($('delay-mangadot').valueAsNumber||900)),
+            flamecomics_delay_ms:Math.max(900,Math.round($('delay-flamecomics').valueAsNumber||900)),
         };
         await fetchJson('/api/settings',{
             method:'PUT',headers:{'content-type':'application/json'},
@@ -489,6 +492,7 @@ async function loadHealth(){
             syncField('delay-mangadex',pd.mangadex);
             syncField('delay-mangapill',pd.mangapill);
             syncField('delay-mangadot',pd.mangadot);
+            syncField('delay-flamecomics',pd.flamecomics);
         }
         $('automation').textContent=c.auto_download?t("Activé", "Enabled"):t("Désactivé", "Disabled");
         $('admin-health').innerHTML=`<span class="health-good">${t("Opérationnel", "Operational")}</span>`;
@@ -503,7 +507,7 @@ async function loadHealth(){
         $('admin-cbz').textContent=c.export_cbz?t("Activé", "Enabled"):t("Désactivé", "Disabled");
         $('admin-download').textContent=c.download_directory||'—';
         $('admin-delay').textContent=(c.request_delay_ms??'—')+' ms';
-        $('admin-provider-delays').textContent=pd?`WeebCentral ${pd.weebcentral} ms · MangaDex ${pd.mangadex} ms · MangaPill ${pd.mangapill} ms · MangaDot ${pd.mangadot} ms`:'—';
+        $('admin-provider-delays').textContent=pd?`WeebCentral ${pd.weebcentral} ms · MangaDex ${pd.mangadex} ms · MangaPill ${pd.mangapill} ms · MangaDot ${pd.mangadot} ms · FlameComics ${pd.flamecomics} ms`:'—';
         $('admin-cover-cache').textContent=(c.cached_covers??0)+' images · '+formatBytes(c.cover_cache_bytes??0)+' · WebP';
         $('admin-status').textContent='';
     }catch(e){
@@ -606,7 +610,7 @@ async function loadActivity(){
         refreshLibraryStatus();
     }
 }
-async function searchManga(event){event.preventDefault();const q=$('query').value.trim(),provider=$('provider').value;if(!q)return;$('search-button').disabled=true;$('search-status').textContent=t("Recherche ", "Searching ")+(providerLabel(provider))+'…';$('results').innerHTML='';try{const [rows]=await Promise.all([fetchJson('/api/search?q='+encodeURIComponent(q)+'&provider='+encodeURIComponent(provider)),loadDestinations()]);if(!Array.isArray(rows))throw new HttpError(0,t('Réponse invalide','Invalid response'));$('results').innerHTML=rows.map((m,i)=>`<article class="card">${cover(m.title,m.cover_url,i+2)}<div class="body"><h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(providerLabel(m.provider))}</p>${m.bookmarked?'':`<select class="input destination-select add-destination" aria-label="${t('Destination','Destination')}">${destinationOptions()}</select>`}<div class="card-actions"><span class="badge">Manga</span>${m.bookmarked?`<span class="note">${t("Déjà suivi", "Already followed")}</span>`:`<button class="small-button add-button" data-title="${escapeHtml(m.title)}" data-url="${escapeHtml(m.url)}" data-cover="${escapeHtml(m.cover_url||'')}" data-provider="${escapeHtml(m.provider)}" onclick="addManga(this.dataset.title,this.dataset.url,this.dataset.cover,this.dataset.provider,this.closest('.card').querySelector('.add-destination').value)">${t('Ajouter','Add')}</button>`}</div></div></article>`).join('')||`<div class="empty">${t("Aucun résultat trouvé.", "No results found.")}</div>`;$('search-status').textContent=rows.length+t(" résultat(s)", " result(s)")}catch(e){$('search-status').textContent=t("Erreur : ", "Error: ")+e.message}finally{$('search-button').disabled=false}}
+async function searchManga(event){event.preventDefault();const q=$('query').value.trim();if(q==='https://flamecomics.xyz/'||q==='https://flamecomics.xyz')$('provider').value='flamecomics';const provider=$('provider').value;if(!q)return;$('search-button').disabled=true;$('search-status').textContent=t("Recherche ", "Searching ")+(providerLabel(provider))+'…';$('results').innerHTML='';try{const [rows]=await Promise.all([fetchJson('/api/search?q='+encodeURIComponent(q)+'&provider='+encodeURIComponent(provider)),loadDestinations()]);if(!Array.isArray(rows))throw new HttpError(0,t('Réponse invalide','Invalid response'));$('results').innerHTML=rows.map((m,i)=>`<article class="card">${cover(m.title,m.cover_url,i+2)}<div class="body"><h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(providerLabel(m.provider))}</p>${m.bookmarked?'':`<select class="input destination-select add-destination" aria-label="${t('Destination','Destination')}">${destinationOptions()}</select>`}<div class="card-actions"><span class="badge">Manga</span>${m.bookmarked?`<span class="note">${t("Déjà suivi", "Already followed")}</span>`:`<button class="small-button add-button" data-title="${escapeHtml(m.title)}" data-url="${escapeHtml(m.url)}" data-cover="${escapeHtml(m.cover_url||'')}" data-provider="${escapeHtml(m.provider)}" onclick="addManga(this.dataset.title,this.dataset.url,this.dataset.cover,this.dataset.provider,this.closest('.card').querySelector('.add-destination').value)">${t('Ajouter','Add')}</button>`}</div></div></article>`).join('')||`<div class="empty">${t("Aucun résultat trouvé.", "No results found.")}</div>`;$('search-status').textContent=rows.length+t(" résultat(s)", " result(s)")}catch(e){$('search-status').textContent=t("Erreur : ", "Error: ")+e.message}finally{$('search-button').disabled=false}}
 let destinations = {default:'', paths:[]};
 
 function destinationOptions(current=''){

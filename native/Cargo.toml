@@ -7,12 +7,12 @@ license = "Unlicense"
 
 [features]
 default = ["gui"]
-gui = ["dep:chrono", "dep:eframe", "dep:egui_extras", "dep:rfd"]
+gui = ["chrono/clock", "dep:eframe", "dep:egui_extras", "dep:rfd"]
 
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", features = ["json"] }
-chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }
 eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow", "wgpu", "x11", "wayland"], optional = true }
 egui_extras = { version = "0.29", features = ["file", "http", "image"], optional = true }
