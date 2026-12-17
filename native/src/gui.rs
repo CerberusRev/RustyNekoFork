@@ -91,12 +91,16 @@ fn parse_discovery_response(body: &str, page_url: &Url) -> Result<Vec<Series>, S
 }
 
 fn mangadex_series(manga: mangadex::MangaResult) -> Series {
+    search_series(Provider::MangaDex, manga.into())
+}
+
+fn search_series(provider: Provider, hit: crate::search::SearchHit) -> Series {
     Series {
-        title: manga.title,
-        url: format!("https://mangadex.org/title/{}", manga.id),
+        title: hit.title,
+        url: hit.url,
         latest: String::new(),
-        provider: Provider::MangaDex,
-        cover_url: None,
+        provider,
+        cover_url: hit.cover_url,
         latest_id: String::new(),
     }
 }
@@ -8158,77 +8162,13 @@ async fn run_job(
                 provider,
                 query,
             } => {
-                let out = match provider {
-                    Provider::WeebCentral => {
-                        let url = Url::parse_with_params(
-                            &format!("{BASE}/search/data"),
-                            &[
-                                ("text", query.as_str()),
-                                ("sort", "Best Match"),
-                                ("order", "Ascending"),
-                                ("official", "Any"),
-                                ("display_mode", "Full Display"),
-                                ("limit", "32"),
-                                ("offset", "0"),
-                            ],
-                        )
-                        .map_err(|e| e.to_string())?;
-                        let response = client
-                            .get(url.clone())
-                            .header(header::REFERER, format!("{BASE}/search"))
-                            .header("hx-request", "true")
-                            .header("hx-current-url", format!("{BASE}/search"))
-                            .send()
-                            .await
-                            .map_err(format_request_error)?;
-                        let response = check_http_response(response)?;
-                        let body = response.text().await.map_err(|e| e.to_string())?;
-                        connector::parse_search_results(&body, &url)
-                            .map_err(|error| error.to_string())?
-                            .into_iter()
-                            .map(|manga| Series {
-                                title: manga.title,
-                                url: manga.url,
-                                latest: String::new(),
-                                provider,
-                                cover_url: manga.cover_url,
-                                latest_id: String::new(),
-                            })
-                            .collect()
-                    }
-                    Provider::MangaDex => mangadex::search(client, &query, 32)
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .map(mangadex_series)
-                        .collect(),
-                    Provider::MangaPill => mangapill::search(client, &query, 32)
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .map(|manga| Series {
-                            title: manga.title,
-                            url: manga.url.to_string(),
-                            latest: String::new(),
-                            provider,
-                            cover_url: manga.cover_url.map(|url| url.to_string()),
-                            latest_id: String::new(),
-                        })
-                        .collect(),
-                    Provider::MangaDot => mangadot::search(client, &query, 32)
-                        .await
-                        .map_err(|error| error.to_string())?
-                        .into_iter()
-                        .map(|manga| Series {
-                            title: manga.title,
-                            url: manga.url.to_string(),
-                            latest: String::new(),
-                            provider,
-                            cover_url: manga.cover_url.map(|url| url.to_string()),
-                            latest_id: String::new(),
-                        })
-                        .collect(),
+                let mode = crate::search::SearchMode::Interactive {
+                    send_error: format_request_error,
+                    check: check_http_response,
                 };
+                let out = provider.search(client, &query, 32, mode).await
+                    .map_err(|e| e.to_string())?.into_iter()
+                    .map(|hit| search_series(provider, hit)).collect();
                 Ok(Message::Search(id, Ok(out)))
             }
             Job::Chapters {

@@ -4,10 +4,10 @@
 //! all three frontends use these parsers so site selectors and anti-challenge
 //! handling cannot drift independently.
 
-use anyhow::{bail, ensure, Context, Result};
+use crate::search::SearchHit;
+use anyhow::{bail, ensure, Result};
 use reqwest::Url;
 use scraper::{Html, Selector};
-use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -16,13 +16,6 @@ fn cached_selector(slot: &'static OnceLock<Selector>, pattern: &str) -> &'static
 }
 
 const SITE_HOST: &str = "weebcentral.com";
-
-#[derive(Clone, Debug, Serialize)]
-pub struct MangaResult {
-    pub title: String,
-    pub url: String,
-    pub cover_url: Option<String>,
-}
 
 #[derive(Clone, Debug)]
 pub struct Chapter {
@@ -75,12 +68,7 @@ fn resource_id_from_url(url: &Url, resource: &str) -> Option<String> {
     Some(id.to_owned())
 }
 
-pub fn series_id_from_str(raw: &str) -> Result<String> {
-    let url = Url::parse(raw).context("parse series URL")?;
-    series_id_from_url(&url).context("expected an HTTPS weebcentral.com/series/<id> URL")
-}
-
-pub fn parse_search_results(body: &str, page_url: &Url) -> Result<Vec<MangaResult>> {
+pub fn parse_search_results(body: &str, page_url: &Url) -> Result<Vec<SearchHit>> {
     validate_site_response(body)?;
     let document = Html::parse_document(body);
     static ANCHORS: OnceLock<Selector> = OnceLock::new();
@@ -146,7 +134,7 @@ pub fn parse_search_results(body: &str, page_url: &Url) -> Result<Vec<MangaResul
             .filter(|cover| cover.scheme() == "https")
             .map(|cover| cover.to_string());
 
-        results.push(MangaResult {
+        results.push(SearchHit {
             title,
             url: url.to_string(),
             cover_url,
@@ -158,7 +146,7 @@ pub fn parse_search_results(body: &str, page_url: &Url) -> Result<Vec<MangaResul
 /// Parse manga cards from WeebCentral's homepage for the dashboard's
 /// discovery row. Responsive desktop/mobile duplicates are collapsed by ID.
 #[cfg_attr(not(feature = "gui"), allow(dead_code))]
-pub fn parse_homepage_results(body: &str, page_url: &Url) -> Result<Vec<MangaResult>> {
+pub fn parse_homepage_results(body: &str, page_url: &Url) -> Result<Vec<SearchHit>> {
     validate_site_response(body)?;
     let document = Html::parse_document(body);
     static CARDS: OnceLock<Selector> = OnceLock::new();
@@ -220,7 +208,7 @@ pub fn parse_homepage_results(body: &str, page_url: &Url) -> Result<Vec<MangaRes
             .filter(|cover| cover.scheme() == "https")
             .map(|cover| cover.to_string());
 
-        results.push(MangaResult {
+        results.push(SearchHit {
             title,
             url: url.to_string(),
             cover_url,
