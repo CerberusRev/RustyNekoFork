@@ -39,11 +39,7 @@ main{max-width:1450px;margin:auto;padding:36px 5vw 70px}.page{display:none}.page
   <div class="settings-grid">
     <div class="settings-field"><label for="setting-mangadex-lang">Langue des chapitres MangaDex</label><select id="setting-mangadex-lang" class="input"><option value="en">Anglais (en)</option><option value="fr">Français (fr)</option><option value="all">Toutes les langues</option></select></div>
     <div class="settings-field"><label for="setting-naming-template">Modèle de nommage</label><input id="setting-naming-template" class="input" placeholder="{series}/{chapter}" autocomplete="off"></div>
-    <div class="settings-field"><label for="delay-weebcentral">Délai WeebCentral (ms)</label><input id="delay-weebcentral" class="input" type="number" min="900" max="60000" step="100" required></div>
-    <div class="settings-field"><label for="delay-mangadex">Délai MangaDex (ms)</label><input id="delay-mangadex" class="input" type="number" min="1600" max="60000" step="100" required></div>
-    <div class="settings-field"><label for="delay-mangapill">Délai MangaPill (ms)</label><input id="delay-mangapill" class="input" type="number" min="900" max="60000" step="100" required></div>
-    <div class="settings-field"><label for="delay-mangadot">Délai MangaDot (ms)</label><input id="delay-mangadot" class="input" type="number" min="900" max="60000" step="100" required></div>
-    <div class="settings-field"><label for="delay-flamecomics">Délai FlameComics (ms)</label><input id="delay-flamecomics" class="input" type="number" min="900" max="60000" step="100" required></div>
+    __PROVIDER_DELAY_FIELDS__
   </div>
   <div class="admin-actions" style="margin-top:4px"><button id="settings-save">Enregistrer les paramètres</button><span id="settings-status" class="note" role="status" aria-live="polite"></span></div>
 </form>
@@ -141,11 +137,6 @@ const staticTranslations = new Map(Object.entries({
     "Français (fr)": "French (fr)",
     "Toutes les langues": "All languages",
     "Modèle de nommage": "Naming template",
-    "Délai WeebCentral (ms)": "WeebCentral delay (ms)",
-    "Délai MangaDex (ms)": "MangaDex delay (ms)",
-    "Délai MangaPill (ms)": "MangaPill delay (ms)",
-    "Délai MangaDot (ms)": "MangaDot delay (ms)",
-    "Délai FlameComics (ms)": "FlameComics delay (ms)",
     "Enregistrer les paramètres": "Save settings",
     "Prochaine vérification automatique": "Next automatic check",
     "Dossier de sortie": "Output folder",
@@ -194,6 +185,9 @@ function initializeLanguage() {
                     node.nodeValue = node.nodeValue.replace(node.nodeValue.trim(), translated);
                 }
             }
+        }
+        for (const label of document.querySelectorAll('[data-provider-label]')) {
+            label.textContent = `${label.dataset.providerLabel} delay (ms)`;
         }
         for (const input of document.querySelectorAll('[placeholder]')) {
             input.placeholder = staticTranslations.get(input.placeholder) ?? input.placeholder;
@@ -436,6 +430,10 @@ function syncField(id,value){
     else el.value=value??'';
 }
 
+function providerDelayFields(){
+    return [...document.querySelectorAll('input[data-setting]')];
+}
+
 async function saveSettings(event){
     event.preventDefault();
     const button=$('settings-save'),status=$('settings-status');
@@ -448,12 +446,11 @@ async function saveSettings(event){
             log_enabled:$('setting-log-enabled').checked,
             mangadex_language:$('setting-mangadex-lang').value,
             naming_template:$('setting-naming-template').value.trim()||'{series}/{chapter}',
-            weebcentral_delay_ms:Math.max(900,Math.round($('delay-weebcentral').valueAsNumber||900)),
-            mangadex_delay_ms:Math.max(1600,Math.round($('delay-mangadex').valueAsNumber||1600)),
-            mangapill_delay_ms:Math.max(900,Math.round($('delay-mangapill').valueAsNumber||900)),
-            mangadot_delay_ms:Math.max(900,Math.round($('delay-mangadot').valueAsNumber||900)),
-            flamecomics_delay_ms:Math.max(900,Math.round($('delay-flamecomics').valueAsNumber||900)),
         };
+        for(const field of providerDelayFields()){
+            const min=Number(field.min);
+            payload[field.dataset.setting]=Math.max(min,Math.round(field.valueAsNumber||min));
+        }
         await fetchJson('/api/settings',{
             method:'PUT',headers:{'content-type':'application/json'},
             body:JSON.stringify(payload)
@@ -488,11 +485,9 @@ async function loadHealth(){
         syncField('setting-naming-template',c.naming_template||'{series}/{chapter}');
         const pd=c.provider_delays_ms;
         if(pd){
-            syncField('delay-weebcentral',pd.weebcentral);
-            syncField('delay-mangadex',pd.mangadex);
-            syncField('delay-mangapill',pd.mangapill);
-            syncField('delay-mangadot',pd.mangadot);
-            syncField('delay-flamecomics',pd.flamecomics);
+            for(const field of providerDelayFields()){
+                syncField(field.id,pd[field.dataset.provider]);
+            }
         }
         $('automation').textContent=c.auto_download?t("Activé", "Enabled"):t("Désactivé", "Disabled");
         $('admin-health').innerHTML=`<span class="health-good">${t("Opérationnel", "Operational")}</span>`;
@@ -507,7 +502,10 @@ async function loadHealth(){
         $('admin-cbz').textContent=c.export_cbz?t("Activé", "Enabled"):t("Désactivé", "Disabled");
         $('admin-download').textContent=c.download_directory||'—';
         $('admin-delay').textContent=(c.request_delay_ms??'—')+' ms';
-        $('admin-provider-delays').textContent=pd?`WeebCentral ${pd.weebcentral} ms · MangaDex ${pd.mangadex} ms · MangaPill ${pd.mangapill} ms · MangaDot ${pd.mangadot} ms · FlameComics ${pd.flamecomics} ms`:'—';
+        $('admin-provider-delays').textContent=pd?providerDelayFields().map(field=>{
+            const provider=field.dataset.provider;
+            return `${providerLabel(provider)} ${pd[provider]} ms`;
+        }).join(' · '):'—';
         $('admin-cover-cache').textContent=(c.cached_covers??0)+' images · '+formatBytes(c.cover_cache_bytes??0)+' · WebP';
         $('admin-status').textContent='';
     }catch(e){
@@ -610,7 +608,7 @@ async function loadActivity(){
         refreshLibraryStatus();
     }
 }
-async function searchManga(event){event.preventDefault();const q=$('query').value.trim();if(q==='https://flamecomics.xyz/'||q==='https://flamecomics.xyz')$('provider').value='flamecomics';const provider=$('provider').value;if(!q)return;$('search-button').disabled=true;$('search-status').textContent=t("Recherche ", "Searching ")+(providerLabel(provider))+'…';$('results').innerHTML='';try{const [rows]=await Promise.all([fetchJson('/api/search?q='+encodeURIComponent(q)+'&provider='+encodeURIComponent(provider)),loadDestinations()]);if(!Array.isArray(rows))throw new HttpError(0,t('Réponse invalide','Invalid response'));$('results').innerHTML=rows.map((m,i)=>`<article class="card">${cover(m.title,m.cover_url,i+2)}<div class="body"><h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(providerLabel(m.provider))}</p>${m.bookmarked?'':`<select class="input destination-select add-destination" aria-label="${t('Destination','Destination')}">${destinationOptions()}</select>`}<div class="card-actions"><span class="badge">Manga</span>${m.bookmarked?`<span class="note">${t("Déjà suivi", "Already followed")}</span>`:`<button class="small-button add-button" data-title="${escapeHtml(m.title)}" data-url="${escapeHtml(m.url)}" data-cover="${escapeHtml(m.cover_url||'')}" data-provider="${escapeHtml(m.provider)}" onclick="addManga(this.dataset.title,this.dataset.url,this.dataset.cover,this.dataset.provider,this.closest('.card').querySelector('.add-destination').value)">${t('Ajouter','Add')}</button>`}</div></div></article>`).join('')||`<div class="empty">${t("Aucun résultat trouvé.", "No results found.")}</div>`;$('search-status').textContent=rows.length+t(" résultat(s)", " result(s)")}catch(e){$('search-status').textContent=t("Erreur : ", "Error: ")+e.message}finally{$('search-button').disabled=false}}
+async function searchManga(event){event.preventDefault();const q=$('query').value.trim();const home=[...$('provider').options].find(option=>option.dataset.homepage?.replace(/\/+$/,'')===q.replace(/\/+$/,''));if(home)$('provider').value=home.value;const provider=$('provider').value;if(!q)return;$('search-button').disabled=true;$('search-status').textContent=t("Recherche ", "Searching ")+(providerLabel(provider))+'…';$('results').innerHTML='';try{const [rows]=await Promise.all([fetchJson('/api/search?q='+encodeURIComponent(q)+'&provider='+encodeURIComponent(provider)),loadDestinations()]);if(!Array.isArray(rows))throw new HttpError(0,t('Réponse invalide','Invalid response'));$('results').innerHTML=rows.map((m,i)=>`<article class="card">${cover(m.title,m.cover_url,i+2)}<div class="body"><h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(providerLabel(m.provider))}</p>${m.bookmarked?'':`<select class="input destination-select add-destination" aria-label="${t('Destination','Destination')}">${destinationOptions()}</select>`}<div class="card-actions"><span class="badge">Manga</span>${m.bookmarked?`<span class="note">${t("Déjà suivi", "Already followed")}</span>`:`<button class="small-button add-button" data-title="${escapeHtml(m.title)}" data-url="${escapeHtml(m.url)}" data-cover="${escapeHtml(m.cover_url||'')}" data-provider="${escapeHtml(m.provider)}" onclick="addManga(this.dataset.title,this.dataset.url,this.dataset.cover,this.dataset.provider,this.closest('.card').querySelector('.add-destination').value)">${t('Ajouter','Add')}</button>`}</div></div></article>`).join('')||`<div class="empty">${t("Aucun résultat trouvé.", "No results found.")}</div>`;$('search-status').textContent=rows.length+t(" résultat(s)", " result(s)")}catch(e){$('search-status').textContent=t("Erreur : ", "Error: ")+e.message}finally{$('search-button').disabled=false}}
 let destinations = {default:'', paths:[]};
 
 function destinationOptions(current=''){

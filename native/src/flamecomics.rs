@@ -1,11 +1,56 @@
 //! Flame Comics publishes catalogs, chapters and page manifests as Next.js data.
 //! Only fixed HTTPS routes and the site's image CDN are used.
-use crate::{chapters::RemoteChapter, connector, search::SearchHit};
+use crate::{
+    chapters::RemoteChapter,
+    connector,
+    search::{SearchHit, SearchMode},
+};
 use anyhow::{bail, ensure, Context, Result};
-use reqwest::{header, Client, Url};
+use reqwest::{header, Client, RequestBuilder, Url};
 use scraper::{Html, Selector};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::future::Future;
+
+pub struct FlameComics;
+
+impl crate::provider::Source for FlameComics {
+    fn series_id(url: &Url) -> Option<String> {
+        series_id(url)
+    }
+
+    fn chapter_id(url: &Url) -> Option<String> {
+        chapter_id(url)
+    }
+
+    async fn search(
+        client: &Client,
+        query: &str,
+        limit: usize,
+        _mode: SearchMode,
+    ) -> Result<Vec<SearchHit>> {
+        search(client, query, limit).await
+    }
+
+    async fn chapters<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _language: Option<&str>,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<RemoteChapter>> {
+        list_chapters(client, url).await
+    }
+
+    async fn pages<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<Url>> {
+        page_urls(client, url).await
+    }
+}
 
 const HOME: &str = "https://flamecomics.xyz/";
 const CDN: &str = "https://cdn.flamecomics.xyz/uploads/images/series/";
@@ -17,10 +62,6 @@ fn site(url: &Url) -> bool {
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
-}
-
-pub fn homepage(raw: &str) -> bool {
-    raw.trim().trim_end_matches('/') == HOME.trim_end_matches('/')
 }
 
 fn valid_token(token: &str) -> bool {
@@ -137,7 +178,7 @@ pub async fn search(client: &Client, query: &str, limit: usize) -> Result<Vec<Se
         !query.is_empty() && query.len() <= 200,
         "invalid Flame Comics query"
     );
-    let home = homepage(query);
+    let home = crate::provider::Provider::FlameComics.matches_homepage_query(query);
     let data = fetch(client, if home { "/" } else { "/browse" }).await?;
     catalog(&data, if home { None } else { Some(query) }, limit)
 }
@@ -327,10 +368,13 @@ mod tests {
         assert!(check_challenge("<title>Just a moment...</title>").is_err());
         assert!(check_challenge("Verify you are human").is_err());
         assert!(check_challenge("<title>Flame Comics</title>").is_ok());
-        assert!(homepage(HOME));
-        assert!(homepage("https://flamecomics.xyz"));
-        assert!(!homepage("https://flamecomics.xyz/genre/official"));
-        assert!(!homepage("https://flamecomics.xyz.example/"));
+        assert!(crate::provider::Provider::FlameComics.matches_homepage_query(HOME));
+        assert!(crate::provider::Provider::FlameComics
+            .matches_homepage_query("https://flamecomics.xyz"));
+        assert!(!crate::provider::Provider::FlameComics
+            .matches_homepage_query("https://flamecomics.xyz/genre/official"));
+        assert!(!crate::provider::Provider::FlameComics
+            .matches_homepage_query("https://flamecomics.xyz.example/"));
     }
 
     #[test]
@@ -418,7 +462,7 @@ mod tests {
         }
         let client = builder.build()?;
         let provider = Provider::FlameComics;
-        let pause = std::time::Duration::from_millis(provider.default_request_delay_ms());
+        let pause = std::time::Duration::from_millis(provider.pacing().request_ms);
         let home = provider
             .search(&client, HOME, 32, SearchMode::Standard)
             .await?;

@@ -19,6 +19,8 @@ mod bookmark_import;
 mod chapters;
 mod connector;
 mod downloader;
+#[cfg(test)]
+mod fixture_provider;
 mod flamecomics;
 #[cfg(feature = "gui")]
 mod gui;
@@ -123,7 +125,7 @@ async fn search(client: &Client, provider: Provider, query: &str, limit: usize) 
     }
     if hits.is_empty() {
         if provider == Provider::WeebCentral {
-            let url = search::weebcentral_url(query, limit)?;
+            let url = connector::weebcentral_url(query, limit)?;
             println!(
                 "No results (the WeebCentral page structure may have changed). Request: {url}"
             );
@@ -271,7 +273,7 @@ async fn download_connector_pages(
 }
 
 fn provider_delay(provider: Provider) -> Duration {
-    Duration::from_millis(provider.default_request_delay_ms())
+    Duration::from_millis(provider.pacing().request_ms)
 }
 
 struct MangadexCliMetadata {

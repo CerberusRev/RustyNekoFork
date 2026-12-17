@@ -5,13 +5,78 @@
 //! native/headless download callers, which remain responsible for writing the
 //! files and CBZ metadata.
 
+use crate::{
+    chapters::RemoteChapter,
+    search::{SearchHit, SearchMode},
+};
 use anyhow::{anyhow, ensure, Context, Result};
-use reqwest::{header, Client, StatusCode, Url};
+use reqwest::{header, Client, RequestBuilder, StatusCode, Url};
 use serde_json::Value;
+use std::future::Future;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+pub struct MangaDex;
+
+impl crate::provider::Source for MangaDex {
+    fn series_id(url: &Url) -> Option<String> {
+        manga_dex_path_id(url, "title")
+    }
+
+    fn chapter_id(url: &Url) -> Option<String> {
+        manga_dex_path_id(url, "chapter")
+    }
+
+    async fn search(
+        client: &Client,
+        query: &str,
+        limit: usize,
+        _mode: SearchMode,
+    ) -> Result<Vec<SearchHit>> {
+        Ok(search(client, query, limit)
+            .await?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    async fn chapters<F: Future<Output = Result<String>>>(
+        client: &Client,
+        _url: &Url,
+        id: &str,
+        language: Option<&str>,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<RemoteChapter>> {
+        list_chapters(client, id, language)
+            .await?
+            .into_iter()
+            .map(RemoteChapter::try_from)
+            .collect()
+    }
+
+    async fn pages<F: Future<Output = Result<String>>>(
+        client: &Client,
+        _url: &Url,
+        id: &str,
+        _read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<Url>> {
+        chapter_pages(client, id).await
+    }
+}
+
+fn manga_dex_path_id(url: &Url, resource: &str) -> Option<String> {
+    if url.host_str() != Some("mangadex.org") {
+        return None;
+    }
+    let mut segments = url.path_segments()?.filter(|segment| !segment.is_empty());
+    if segments.next()? != resource {
+        return None;
+    }
+    let id = segments.next()?;
+    is_uuid(id).then(|| id.to_ascii_lowercase())
+}
+
 const API_BASE: &str = "https://api.mangadex.org";
-const USER_AGENT: &str = "RustyNeko/0.1 (native manga client)";
+pub(crate) const USER_AGENT: &str = "RustyNeko/0.1 (native manga client)";
 const API_DELAY: Duration = Duration::from_millis(1_600);
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(120);
 const FEED_PAGE_SIZE: usize = 500;

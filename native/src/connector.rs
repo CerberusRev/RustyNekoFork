@@ -4,12 +4,120 @@
 //! all three frontends use these parsers so site selectors and anti-challenge
 //! handling cannot drift independently.
 
-use crate::search::SearchHit;
+use crate::{
+    chapters::RemoteChapter,
+    search::{SearchHit, SearchMode},
+};
 use anyhow::{bail, ensure, Result};
-use reqwest::Url;
+use reqwest::{header, Client, RequestBuilder, Url};
 use scraper::{Html, Selector};
 use std::collections::HashSet;
+use std::future::Future;
 use std::sync::OnceLock;
+
+pub struct WeebCentral;
+
+impl crate::provider::Source for WeebCentral {
+    fn series_id(url: &Url) -> Option<String> {
+        (url.host_str() == Some(SITE_HOST)).then_some(())?;
+        series_id_from_url(url)
+    }
+
+    fn chapter_id(url: &Url) -> Option<String> {
+        (url.host_str() == Some(SITE_HOST)).then_some(())?;
+        chapter_id_from_url(url)
+    }
+
+    async fn search(
+        client: &Client,
+        query: &str,
+        limit: usize,
+        mode: SearchMode,
+    ) -> Result<Vec<SearchHit>> {
+        let url = weebcentral_url(query, limit)?;
+        let request = client
+            .get(url.clone())
+            .header("hx-request", "true")
+            .header("hx-current-url", "https://weebcentral.com/search");
+        let response = match mode {
+            SearchMode::Standard => request
+                .header(header::REFERER, "https://weebcentral.com/")
+                .send()
+                .await?
+                .error_for_status()?,
+            #[cfg(feature = "gui")]
+            SearchMode::Interactive { send_error, check } => {
+                let response = request
+                    .header(header::REFERER, "https://weebcentral.com/search")
+                    .send()
+                    .await
+                    .map_err(|e| anyhow::Error::msg(send_error(e)))?;
+                check(response).map_err(anyhow::Error::msg)?
+            }
+        };
+        weebcentral_hits(&response.text().await?, &url, limit)
+    }
+
+    async fn chapters<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        id: &str,
+        _language: Option<&str>,
+        read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<RemoteChapter>> {
+        let list = url.join(&format!("/series/{id}/full-chapter-list"))?;
+        let request = client
+            .get(list.clone())
+            .header(header::REFERER, url.as_str())
+            .header("hx-request", "true")
+            .header("hx-current-url", url.as_str());
+        let body = read_html(request).await?;
+        Ok(parse_chapters(&body, &list)?
+            .into_iter()
+            .map(Into::into)
+            .collect())
+    }
+
+    async fn pages<F: Future<Output = Result<String>>>(
+        client: &Client,
+        url: &Url,
+        _id: &str,
+        read_html: impl FnOnce(RequestBuilder) -> F,
+    ) -> Result<Vec<Url>> {
+        let mut images = url.clone();
+        images
+            .path_segments_mut()
+            .map_err(|_| anyhow::anyhow!("invalid chapter URL"))?
+            .pop_if_empty()
+            .push("images");
+        images.set_query(Some(
+            "is_prev=False&current_page=1&reading_style=long_strip",
+        ));
+        let request = client.get(images).header(header::REFERER, url.as_str());
+        parse_image_urls(&read_html(request).await?, url)
+    }
+}
+
+pub fn weebcentral_url(query: &str, limit: usize) -> Result<Url> {
+    Ok(Url::parse_with_params(
+        "https://weebcentral.com/search/data",
+        &[
+            ("text", query),
+            ("sort", "Best Match"),
+            ("order", "Ascending"),
+            ("official", "Any"),
+            ("display_mode", "Full Display"),
+            ("limit", &limit.to_string()),
+            ("offset", "0"),
+        ],
+    )?)
+}
+
+pub(crate) fn weebcentral_hits(body: &str, url: &Url, limit: usize) -> Result<Vec<SearchHit>> {
+    let mut hits = parse_search_results(body, url)?;
+    hits.truncate(limit);
+    Ok(hits)
+}
 
 fn cached_selector(slot: &'static OnceLock<Selector>, pattern: &str) -> &'static Selector {
     slot.get_or_init(|| Selector::parse(pattern).expect("static CSS selector"))

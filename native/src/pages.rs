@@ -1,9 +1,10 @@
 //! Resolve a validated chapter URL before starting any filesystem work.
 use crate::{
-    connector, downloader::DownloadOptions, mangadex, mangadot, mangapill, provider::Provider,
+    downloader::DownloadOptions,
+    provider::{PageReferer, Provider},
 };
 use anyhow::{ensure, Result};
-use reqwest::{header, Client, RequestBuilder, Url};
+use reqwest::{Client, RequestBuilder, Url};
 use std::{future::Future, time::Duration};
 
 pub struct ChapterRef<'a> {
@@ -32,27 +33,10 @@ impl ChapterRef<'_> {
         client: &Client,
         read_html: impl FnOnce(RequestBuilder) -> F,
     ) -> Result<Vec<Url>> {
-        let pages = match self.provider {
-            Provider::WeebCentral => {
-                let mut images = self.url.clone();
-                images
-                    .path_segments_mut()
-                    .map_err(|_| anyhow::anyhow!("invalid chapter URL"))?
-                    .pop_if_empty()
-                    .push("images");
-                images.set_query(Some(
-                    "is_prev=False&current_page=1&reading_style=long_strip",
-                ));
-                let request = client
-                    .get(images)
-                    .header(header::REFERER, self.url.as_str());
-                connector::parse_image_urls(&read_html(request).await?, self.url)?
-            }
-            Provider::MangaDex => mangadex::chapter_pages(client, &self.id).await?,
-            Provider::MangaPill => mangapill::page_urls(client, self.url.as_str()).await?,
-            Provider::FlameComics => crate::flamecomics::page_urls(client, self.url).await?,
-            Provider::MangaDot => mangadot::page_urls(client, self.url.as_str()).await?,
-        };
+        let pages = self
+            .provider
+            .resolve_pages(client, self.url, &self.id, read_html)
+            .await?;
         ensure!(
             !pages.is_empty(),
             "{} returned no chapter pages",
@@ -62,44 +46,45 @@ impl ChapterRef<'_> {
     }
 
     pub fn referer(&self) -> &str {
-        if self.provider == Provider::MangaDex {
-            self.provider.base_url()
-        } else {
-            self.url.as_str()
+        match self.provider.pacing().page_referer {
+            PageReferer::Chapter => self.url.as_str(),
+            PageReferer::Homepage => self.provider.base_url(),
         }
     }
 
     pub fn cli_options(&self) -> DownloadOptions<'_> {
-        let delay = match self.provider {
-            Provider::WeebCentral => 1_200,
-            other => other.default_request_delay_ms(),
-        };
+        let pacing = self.provider.pacing();
         DownloadOptions {
             provider_label: self.provider.label(),
             referer: self.referer(),
-            user_agent: (self.provider == Provider::MangaDex)
-                .then_some("RustyNeko/0.1 (native manga client)"),
-            delay: Duration::from_millis(delay),
-            delay_first_page: matches!(
-                self.provider,
-                Provider::MangaDot | Provider::MangaDex | Provider::FlameComics
-            ),
+            user_agent: pacing.page_user_agent,
+            delay: Duration::from_millis(pacing.cli_page_ms),
+            delay_first_page: pacing.cli_delay_first_page,
         }
     }
 
     #[cfg(feature = "gui")]
     pub fn desktop_options(&self, request_ms: u64, mangadex_ms: u64) -> DownloadOptions<'_> {
         let mut options = self.cli_options();
-        let delay = match self.provider {
-            Provider::WeebCentral => 0,
-            Provider::MangaDex => {
+        use crate::provider::DesktopPages;
+
+        let pacing = self.provider.pacing();
+        let delay = match pacing.desktop_pages {
+            DesktopPages::Unpaced => {
+                options.delay_first_page = false;
+                0
+            }
+            DesktopPages::AtHome => {
                 options.referer = "";
+                options.delay_first_page = true;
                 mangadex_ms
             }
-            Provider::MangaDot | Provider::MangaPill | Provider::FlameComics => request_ms.max(900),
+            DesktopPages::RequestDelay => {
+                options.delay_first_page = true;
+                request_ms.max(pacing.desktop_min_ms)
+            }
         };
         options.delay = Duration::from_millis(delay);
-        options.delay_first_page = self.provider != Provider::WeebCentral;
         options
     }
 }
@@ -107,6 +92,7 @@ impl ChapterRef<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reqwest::header;
 
     #[tokio::test]
     async fn resolves_weebcentral_pages_in_order_without_a_network_request() {
@@ -162,6 +148,13 @@ mod tests {
                 Provider::MangaDot,
                 "chapter/42?source=official",
                 1200,
+                true,
+                900,
+            ),
+            (
+                Provider::FlameComics,
+                "series/42/abcdef0123456789",
+                1500,
                 true,
                 900,
             ),
