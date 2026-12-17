@@ -1,16 +1,16 @@
 # RustyNekoFork development handoff
 
-**PR #9 (25 verified native sources) is merged (`5fb46b4`). MangaKatana (`mangakatana.com`, 26th verified native source) is implemented and verified on branch `provider/mangakatana`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6) · [10-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/8) · [25-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/9)
+**PRs #8, #9, and #10 are all merged into `main` (`32b5aa8`, 26 verified native sources across 7 bespoke connectors and 4 reusable engines), and the internal test build artifacts are published on Actions run `50086345853`.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6) · [10-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/8) · [25-site PR](https://github.com/CerberusRev/RustyNekoFork/pull/9) · [MangaKatana PR](https://github.com/CerberusRev/RustyNekoFork/pull/10)
 
 ## Recover the exact working state
 
-| Item | Last verified state at the Phase 3 / Atsu checkpoint |
+| Item | Last verified state (26-source internal test build) |
 | --- | --- |
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Initial fork base | [upstream at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
-| Default branch (`main`) | [139f590](https://github.com/CerberusRev/RustyNekoFork/commit/139f590c121533687e1c16b07b5551e94bc1f5b6) ([main CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50056560296)) |
-| Active PR branch | `research/haruneko-feasibility` ([PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6), verified at `faf6570` in [run 50059022288](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50059022288)) |
-| Integration | PRs #1–#3 & #5 built the shared provider registry and metadata dispatch. PR #4 added Flame Comics. PR #7 added Atsu (6 built-in sources on `main`). |
+| Default branch (`main`) | [32b5aa8](https://github.com/CerberusRev/RustyNekoFork/commit/32b5aa8) ([main internal build run 50086345853](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853)) |
+| Active PR branch | None — `main` is clean and up to date with `origin/main` |
+| Integration | PRs #1–#3 & #5: shared provider registry & metadata dispatch. PR #4: Flame Comics. PR #6: HaruNeko audit & prototype. PR #7: Atsu. PR #8: reusable `mangastream` & `madara` engines (10 sources) + Ally X baseline. PR #9: reusable `guya` & `pizzareader` engines (25 sources). PR #10: MangaKatana (26 built-in sources on `main`). |
 | Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Fetched as `upstream` locally. Both main branches matched at `1c69000` during setup. |
 
 Use GitHub as the durable record. If a checkout exists, inspect it first. Preserve uncommitted work. For a fresh checkout use the following command.
@@ -157,19 +157,36 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
   - [pizzareader.rs](../native/src/pizzareader.rs): New config-driven pure-JSON PizzaReader engine (`/api/comics`, `/api/comics/<slug>`, `/api/read/...`) with Laravel `0`/`1` boolean tolerance, hidden/licensed filtering, and offline fixtures in [native/fixtures/pizzareader](../native/fixtures/pizzareader).
 - **25 verified native sources**: All 15 newly registered sources (`LELManga`, `SushiScans`, `KomikStation`, `MangaSushi`, `AquaManga`, `LilyManga`, `GDScans`, `MangaEclipse`, `MangaOwl`, `TarotScans`, `DankeFursLesen`, `Hachirumi`, `HniScanTrad`, `FMTeam`, `LupiTeam`) passed end-to-end live CLI `search`, `chapters`, and full `download --cbz` checks on 2026-12-17 UTC. `MagicalTranslators` (`mahoushoujobu.com`) timed out reading page bytes on two independent series and was excluded in favor of `TarotScans`. Full verification table in [HARUNEKO.md](HARUNEKO.md).
 
-- **MangaKatana (26th verified native source, `provider/mangakatana`)**:
+- **MangaKatana (26th verified native source, [PR #10](https://github.com/CerberusRev/RustyNekoFork/pull/10), merged at `32b5aa8`)**:
   - Implemented [mangakatana.rs](../native/src/mangakatana.rs) with offline fixtures in [native/fixtures/mangakatana](../native/fixtures/mangakatana): handles both `div#book_list` search cards and exact-match direct redirects to `/manga/<slug>`, table chapter listings with update dates, static `thzq` JS array parsing (zero JS execution, `*.mangakatana.com` HTTPS allowlist, `coming_soon.jpg` placeholder filtering), and anti-bot interstitial stops.
   - Live-verified 2026-12-17 UTC: multi-result search (`one piece`), single-result redirect (`shokugeki no sanji`), chapter listings (`one-piece.49`, `tomo-chan-wa-onnanoko.463`), multi-page extraction (`one-piece.49/c1201`, 18 pages on `i1.mangakatana.com`, note CDN throttles large scans to ~65 KB/s), and full CBZ download (`tomo-chan-wa-onnanoko.463/c953`, 192,553 bytes, valid JPEG).
+  - PR #10 CI passed on Windows desktop (`233 passed, 0 failed, 4 ignored`) and Linux headless (`150 passed, 0 failed, 1 ignored`) + Docker smoke checks ([run 50085440676](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50085440676), [run 50085535626](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50085535626)).
 
-### Next session (Phase 6 handheld UX & coverage scaling)
+## Internal test build (`main` at `32b5aa8`, 26 sources)
+
+Public GitHub Releases and GHCR publication remain skipped (`workflow_dispatch` with `publish: true` is required). Internal test artifacts for `32b5aa8` are available in [Actions run 50086345853](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853):
+
+- **Hosted Actions artifacts**:
+  - `rustyneko-windows-x86_64` (unsigned, artifact [`17133020419`](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853/artifacts/17133020419), 10,230,988 bytes zipped, `sha256:9b65beff6e6c94d01b175b226dd678c3ae67a73bc1f8b37442cfbb828f9dbb6d`)
+  - `rustyneko-linux-x86_64` (artifact [`17132127605`](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853/artifacts/17132127605), 10,734,890 bytes zipped, `sha256:8db9a9fa8beafadb13b04e4ce923b3592bde34d514c0cfc4027da53b19046c34`)
+  - `rustyneko-headless-linux-x86_64` (artifact [`17133320854`](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853/artifacts/17133320854), 4,931,942 bytes zipped, `sha256:2b870c1f4c02968ca29617a1c070119bc1947f3ffb4c227e179612096006648c`)
+  - `rustyneko-docker-linux-amd64` (artifact [`17133375286`](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50086345853/artifacts/17133375286), 38,469,665 bytes zipped, `sha256:e659ad09f7beb78443da57c41900363c90e7741aa106592264eeef5e51d1cd22`)
+- **Local Ally X release build**:
+  - `target/release/rustyneko.exe` — `25,135,616` bytes (**23.97 MiB / 25.14 MB**, well under the 35 MB target with all 26 sources), SHA-256 `515CD1F1A4E7C67DEC40987DB8D18415A19FA8BB343F6BCF7C992FAEBC675DC6`.
+
+### Next session (choose next site/family or Phase 6 handheld UX)
 
 - **Remaining risks**:
   - LianScans (upstream image-host outage) and MagicalTranslators (repeated image-body timeouts) remain excluded.
   - Atsu serves AVIF pages (valid CBZ for external viewers and browsers; built-in desktop reader AVIF decoding remains deferred until a permissive pure-Rust no-NASM decoder is available).
-  - Phase 5 micro-optimization (idle CPU 0.572%, idle RAM 117.9 MiB working set) is intentionally deprioritized in favor of user-facing features and coverage as long as memory stays stable.
-- **First tasks next session**:
-  1. Verify PR #9 CI (Windows desktop, Linux headless, Docker smoke checks) and merge into `main`.
-  2. Begin Phase 6 handheld UX on the ROG Xbox Ally X (controller/gamepad + touch navigation in the desktop UI and built-in CBZ reader, library/queue controls, source health diagnostics) or continue scaling coverage past 25 sources.
+  - MangaKatana's image CDN (`i1.mangakatana.com`) throttles large ~1 MB scans to ~65 KB/s upstream.
+  - Phase 5 micro-optimization (idle CPU 0.572%, idle RAM 117.9 MiB working set) is intentionally deprioritized in favor of site coverage and user-facing features while memory stays stable.
+- **First task next session**:
+  1. Let the user pick the next site(s) or template family from the live-probed challenge-free English/multilingual shortlist (from pinned HaruNeko `835ca75`):
+     - **Template families**: `MangaNel` (**MangaKakalot** `mangakakalot.gg`, **Manganato** `manganato.gg`, **MangaBat** `mangabats.com`), `KeyoAppV2` (**Asmodeus Scans**, **GenzToon**, **Mist Scans**, **Timeless Toons**), `MangaPeakBase` (**MangaTaro**, **Rolia Scan**), `EzMangaBase` (**EZManga**, **MagusManga**), `NiaddBase` (**Novel Cool EN**, **Niadd EN**), `FoolSlide` (**DeathTollScans**, **SeinagiFansub EN**).
+     - **Popular standalones**: **TCB Scans** (`tcbonepiecechapters.com`), **Dynasty Reader** (`dynasty-scans.com`), **MangaGeko** (`www.mgeko.cc`), **MangaDemon** (`demonicscans.org`), **MangaFire** (`mangafire.to`, needs VRF/descrambling feasibility check), **MangaBall** (`mangaball.net`), **ManhwaBuddy** (`manhwabuddy.com`), **VyManga** (`mangavyvy.com`), **Vortex Scans** (`vortexscans.org`).
+     - **Quick `madara.rs` additions**: **Kissmanga (.in)** (`kissmanga.in`, already live-verified earlier), **ZinManga (.net)** (`www.zinmanga.net`), **Fastest Manga** (`www.fastestmanga.com`), **ArthurScan** (`arthurscan.xyz`, PT).
+  2. Live-verify selected candidates end-to-end (`search`, `chapters`, `download --cbz`) before registering with offline fixtures, or pivot to Phase 6 handheld UX (controller/touch navigation, library/queue controls, source health).
 
 ## Subsequent milestones
 
