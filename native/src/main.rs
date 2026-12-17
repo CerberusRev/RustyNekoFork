@@ -19,6 +19,7 @@ mod bookmark_import;
 mod chapters;
 mod connector;
 mod downloader;
+mod flamecomics;
 #[cfg(feature = "gui")]
 mod gui;
 mod headless;

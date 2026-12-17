@@ -50,6 +50,7 @@ impl ChapterRef<'_> {
             }
             Provider::MangaDex => mangadex::chapter_pages(client, &self.id).await?,
             Provider::MangaPill => mangapill::page_urls(client, self.url.as_str()).await?,
+            Provider::FlameComics => crate::flamecomics::page_urls(client, self.url).await?,
             Provider::MangaDot => mangadot::page_urls(client, self.url.as_str()).await?,
         };
         ensure!(
@@ -79,7 +80,10 @@ impl ChapterRef<'_> {
             user_agent: (self.provider == Provider::MangaDex)
                 .then_some("RustyNeko/0.1 (native manga client)"),
             delay: Duration::from_millis(delay),
-            delay_first_page: matches!(self.provider, Provider::MangaDot | Provider::MangaDex),
+            delay_first_page: matches!(
+                self.provider,
+                Provider::MangaDot | Provider::MangaDex | Provider::FlameComics
+            ),
         }
     }
 
@@ -92,7 +96,7 @@ impl ChapterRef<'_> {
                 options.referer = "";
                 mangadex_ms
             }
-            Provider::MangaDot | Provider::MangaPill => request_ms.max(900),
+            Provider::MangaDot | Provider::MangaPill | Provider::FlameComics => request_ms.max(900),
         };
         options.delay = Duration::from_millis(delay);
         options.delay_first_page = self.provider != Provider::WeebCentral;

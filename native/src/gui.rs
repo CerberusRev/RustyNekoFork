@@ -433,6 +433,7 @@ struct ConnectorDelays {
     mangadex_page_ms: u64,
     mangapill_ms: u64,
     mangadot_ms: u64,
+    flamecomics_ms: u64,
 }
 
 impl Default for ConnectorDelays {
@@ -443,6 +444,7 @@ impl Default for ConnectorDelays {
             mangadex_page_ms: default_mangadex_page_ms(),
             mangapill_ms: Provider::MangaPill.default_request_delay_ms(),
             mangadot_ms: Provider::MangaDot.default_request_delay_ms(),
+            flamecomics_ms: Provider::FlameComics.default_request_delay_ms(),
         }
     }
 }
@@ -454,6 +456,7 @@ impl ConnectorDelays {
             Provider::MangaDex => self.mangadex_ms.max(1600),
             Provider::MangaPill => self.mangapill_ms.max(900),
             Provider::MangaDot => self.mangadot_ms.max(900),
+            Provider::FlameComics => self.flamecomics_ms.max(900),
         }
     }
 
@@ -464,6 +467,7 @@ impl ConnectorDelays {
             mangadex_page_ms: default_mangadex_page_ms(),
             mangapill_ms: request_delay_ms.max(900),
             mangadot_ms: request_delay_ms.max(900),
+            flamecomics_ms: request_delay_ms.max(900),
         }
     }
 }
@@ -1219,6 +1223,9 @@ impl App {
                 self.select_series(series);
                 return;
             }
+        }
+        if crate::flamecomics::homepage(trimmed) {
+            self.search_provider = Provider::FlameComics;
         }
         let id = self.next_search_id;
         let job = match search_job(id, self.search_provider, &self.query) {
@@ -2358,6 +2365,7 @@ impl App {
             ),
             ("MangaPill", &mut self.request_delays.mangapill_ms, 900),
             ("MangaDot", &mut self.request_delays.mangadot_ms, 900),
+            ("FlameComics", &mut self.request_delays.flamecomics_ms, 900),
         ]
         .into_iter()
         .enumerate()

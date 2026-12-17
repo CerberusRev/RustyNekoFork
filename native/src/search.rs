@@ -86,6 +86,7 @@ impl Provider {
                 .into_iter()
                 .map(|m| SearchHit::from_urls(m.title, m.url, m.cover_url))
                 .collect(),
+            Self::FlameComics => crate::flamecomics::search(client, query, limit).await?,
             Self::MangaDot => mangadot::search(client, query, limit)
                 .await?
                 .into_iter()
