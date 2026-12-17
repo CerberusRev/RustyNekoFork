@@ -1,16 +1,16 @@
 # RustyNekoFork development handoff
 
-**Phase 2 is ready for review.** Main contains shared search, chapter listing, page resolution and Flame Comics. [PR #5](https://github.com/CerberusRev/RustyNekoFork/pull/5) finishes provider registration, cover policy and delay settings. Keep the standalone Slint rewrite paused.
+**Phase 2 and Atsu (PR #7) are merged. Phase 3 feasibility (PR #6) is rebased onto `main` and verified.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Atsu PR](https://github.com/CerberusRev/RustyNekoFork/pull/7) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6)
 
 ## Recover the exact working state
 
-| Item | Last verified state at the Flame Comics checkpoint |
+| Item | Last verified state at the Phase 3 / Atsu checkpoint |
 | --- | --- |
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Initial fork base | [upstream at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
-| Working branch | [main](https://github.com/CerberusRev/RustyNekoFork/tree/main) |
-| Last tested application code | [4265061](https://github.com/CerberusRev/RustyNekoFork/commit/426506130bf1bdb83f5e4f71ac573460a735d8ef) |
-| Integration | [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) registered the sources. PRs #2 and #3 moved their shared operations into Rust modules. PR #4 added Flame Comics. |
+| Default branch (`main`) | [139f590](https://github.com/CerberusRev/RustyNekoFork/commit/139f590c121533687e1c16b07b5551e94bc1f5b6) ([main CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50056560296)) |
+| Active PR branch | `research/haruneko-feasibility` ([PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6), verified at `faf6570` in [run 50059022288](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50059022288)) |
+| Integration | PRs #1–#3 & #5 built the shared provider registry and metadata dispatch. PR #4 added Flame Comics. PR #7 added Atsu (6 built-in sources on `main`). |
 | Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Fetched as `upstream` locally. Both main branches matched at `1c69000` during setup. |
 
 Use GitHub as the durable record. If a checkout exists, inspect it first. Preserve uncommitted work. For a fresh checkout use the following command.
@@ -39,13 +39,13 @@ Build on RustyNeko. Keep the separate Slint rewrite paused and retain the RustyN
 
 ## Provider registry and compatibility
 
-- `native/src/provider.rs` defines the five built-ins in `providers!`. It supplies stable IDs, saved aliases, display names, CLI choices, base URLs, default delays and iteration order. WeebCentral remains the default, followed by MangaDex, MangaPill, MangaDot and Flame Comics. URL detection reuses provider-specific validators.
+- `native/src/provider.rs` defines the six built-ins in `providers!`. It supplies stable IDs, saved aliases, display names, CLI choices, base URLs, default delays and iteration order. WeebCentral remains the default, followed by MangaDex, MangaPill, MangaDot, Flame Comics and Atsu. URL detection reuses provider-specific validators.
 - `gui.rs` uses the registry for search and bookmark filters. `headless.rs` generates dashboard options, health metadata and provider lookups. `headless.html` reads validated series IDs from the server instead of parsing paths in JavaScript.
 - `GET /api/bookmarks` adds a nullable `series_id` to each response entry. The saved bookmark format stays unchanged. Preserve the distinction between canonical route IDs and legacy deserialization aliases.
 - `bookmark_import.rs` and `mihon.rs` share provider metadata. Preserve special cases such as MangaDex UUIDs and MangaDot numeric keys, the legacy connector name and both accepted hosts.
 - Tests cover registry consistency, aliases, dashboard options and API versus persisted fields. Connector guidance in AGENTS.md was updated.
 
-The registry contains five sources. No TypeScript converter has been built.
+The registry contains six sources. No TypeScript converter has been built.
 
 ## Phase 1 checkpoint
 
@@ -110,14 +110,37 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
 - The test-only fixture covers shared search, chapter and page dispatch, the CLI, desktop search and `GET /api/search`. The five production sources remain the only sources exposed in the CLI and dashboard selectors.
 - Linux local verification with Rust 1.100.1 passed formatting, both Clippy configurations and the headless check and build. Desktop tests had 212 passes and 4 ignored. Headless tests had 129 passes and 1 ignored. Compose validation, Dockerfile lint and a loopback Chromium smoke test passed. The browser verified the settings round-trip and Flame Comics homepage selection with a mocked search response. Live downloads, Windows handheld behavior and performance remain unverified at this commit.
 
-After review and merge, verify the main workflow artifacts. Start Phase 3 by pinning the HaruNeko revision and auditing licensing, attribution and connector template families.
+- PR #5 merged into `main` at `a92db79`. The main workflow passed on Windows and Linux, including the dashboard and token enforcement smoke checks. Windows desktop and both Linux ZIPs matched GitHub's SHA-256 digests and contained x86-64 executables. The Docker ZIP digest matched the upload log and artifact metadata. The 38,236,112-byte ZIP exceeded the local attachment transfer limit, so the Docker bytes were not rehashed locally. [Main build and artifacts](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50038024382)
+
+## Phase 3 checkpoint
+
+- The feasibility branch `research/haruneko-feasibility` pins HaruNeko at `835ca75` and records license provenance and the family inventory. The offline Rust prototype exercises default MangaStream catalog, chapter and reader markup with original fixtures. [Audit and prototype](HARUNEKO.md) · [PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6)
+- The tested application commit is `65a68c7`. Formatting, both Clippy configurations and the headless check passed locally. Desktop tests had 214 passes and 4 ignored. Headless tests had 131 passes and 1 ignored. [Commit](https://github.com/CerberusRev/RustyNekoFork/commit/65a68c73a41f214d4f646cc81e619f97be514aa7) · [Hosted checks](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50040440020)
+- The 2026-12-17 LianScans check verified 731 catalog titles, 16 chapters in order and reader image links after adding a `noscript` fallback. The published image proxy returned identical unavailable-thumbnail JPEGs for the three links sampled across chapters 1 and 16. The first original Imgbox URL also returned a placeholder. The site’s homepage confirms a site-wide image outage since July 24, 2026 and gives no restoration date. Keep LianScans at feasibility until a real chapter image transfer succeeds. This update passed 215 desktop and 132 headless tests locally. [Live check](HARUNEKO.md#lianscans-live-check-2026-12-17-utc) · [Operator notice](https://www.lianscans.com/)
+
+- Atsu is the selected source after LianScans. Its public search, chapter list and reader manifest worked, while the initial Python probe hit HTTP 403 / Cloudflare 1010 on the image CDN. [PR #7](https://github.com/CerberusRev/RustyNekoFork/pull/7) (merged into `main` at `139f590`, commit `9196288`) resolved the CDN rejection by sending the app-identifying `RustyNeko` User-Agent (`RustyNeko/0.1.0`) and promoted the superseded prototype to the production provider in [atsu.rs](../native/src/atsu.rs) with offline fixtures in [native/fixtures/atsu](../native/fixtures/atsu). A live CLI smoke download verified all 17 AVIF pages of chapter 99 into a valid CBZ archive (AVIF pages require an AVIF-capable reader; the built-in desktop reader currently lacks AVIF decoding). [Atsu check](HARUNEKO.md#atsu-live-check-2026-12-17-utc)
+
+- PR #6 was rebased onto `main` (`139f590`), dropping the superseded `native/src/atsu_prototype.rs` and duplicate `native/fixtures/atsu/*` files and updating [HARUNEKO.md](HARUNEKO.md) and this handoff. Both Windows desktop and Linux headless/container checks passed on `faf6570`. [PR #6 CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50059022288) · [main CI](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50056560296)
+
+### Next session (Ally X handoff)
+
+- **Remaining risks**:
+  - LianScans remains blocked by an upstream image-host outage (no restoration date).
+  - Atsu serves AVIF chapter pages; CBZ archives are valid, but the built-in desktop reader does not decode AVIF yet.
+  - Interactive Windows GUI behavior, live downloads, and Ally X performance targets have not been measured on target hardware.
+- **First tasks on Ally X**:
+  1. Merge [PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6) into `main` (if still open) and pull `main`.
+  2. Promote [mangastream_prototype.rs](../native/src/mangastream_prototype.rs) into a config-driven native `mangastream` template engine and build a config-driven `madara` engine (HTML + AJAX chapter lists, strict HTTPS/host validation, anti-bot stops).
+  3. Live-verify 4+ candidate MangaStream/Madara sites from the pinned HaruNeko inventory with offline fixtures to reach the **10-site Proof of Concept** milestone (Phase 4).
+  4. Optional quick win: evaluate AVIF decoding/transcoding in [media.rs](../native/src/media.rs) so Atsu chapters open directly in the built-in desktop reader, checking Windows release executable size against the 35 MB Phase 5 target.
+  5. Once at 10 verified sites, run the Phase 5 release baseline on the Ally X (cold start, idle RAM/CPU/GPU, `.exe` size) before optimizing.
 
 ## Subsequent milestones
 
 | Phase | Objective and evidence |
 | --- | --- |
 | 3. HaruNeko feasibility | Audit licensing, attribution, templates and site-specific scripts before reusing code. Count compatible families from a pinned revision. Prototype one native Rust template with fixtures. Evaluate development-time conversion only where behavior can be verified. |
-| 4. Coverage | Grow from 5 to 10 verified sites first. Later targets of 25, 100, 250 and 500+ depend on feasibility. Track parser tests and dated live verification separately. |
+| 4. Coverage | Grow from 6 to 10 verified sites first. Later targets of 25, 100, 250 and 500+ depend on feasibility. Track parser tests and dated live verification separately. |
 | 5. Performance | Baseline a release build before optimization. Record commit, hardware, power mode, library size, cache state and polling settings. Measure repeated cold starts, idle RAM, CPU and GPU, and executable size. Provisional goals are under 1 second startup, 100 MB idle RAM, 0.5% idle CPU and 35 MB for Windows x64. These are targets, not measurements. |
 | 6. User experience | Evaluate controller and touch navigation, portable storage, library management, queue controls, provider health, reader improvements and dark themes against existing features. |
 
