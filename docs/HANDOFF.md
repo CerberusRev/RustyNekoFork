@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Phase 2 is ready for review.** Main contains shared search, chapter listing, page resolution and Flame Comics. [PR #5](https://github.com/CerberusRev/RustyNekoFork/pull/5) finishes provider registration, cover policy and delay settings. Keep the standalone Slint rewrite paused.
+**Phase 2 is merged. Phase 3 feasibility is ready for review.** The standalone Slint rewrite remains paused. [Phase 2 PR](https://github.com/CerberusRev/RustyNekoFork/pull/5) · [Phase 3 PR](https://github.com/CerberusRev/RustyNekoFork/pull/6)
 
 ## Recover the exact working state
 
@@ -110,7 +110,13 @@ Keep test profiles isolated. Desktop initialization can persist bookmarks. Never
 - The test-only fixture covers shared search, chapter and page dispatch, the CLI, desktop search and `GET /api/search`. The five production sources remain the only sources exposed in the CLI and dashboard selectors.
 - Linux local verification with Rust 1.100.1 passed formatting, both Clippy configurations and the headless check and build. Desktop tests had 212 passes and 4 ignored. Headless tests had 129 passes and 1 ignored. Compose validation, Dockerfile lint and a loopback Chromium smoke test passed. The browser verified the settings round-trip and Flame Comics homepage selection with a mocked search response. Live downloads, Windows handheld behavior and performance remain unverified at this commit.
 
-After review and merge, verify the main workflow artifacts. Start Phase 3 by pinning the HaruNeko revision and auditing licensing, attribution and connector template families.
+- PR #5 merged into `main` at `a92db79`. The main workflow passed on Windows and Linux, including the dashboard and token enforcement smoke checks. Windows desktop and both Linux ZIPs matched GitHub's SHA-256 digests and contained x86-64 executables. The Docker ZIP digest matched the upload log and artifact metadata. The 38,236,112-byte ZIP exceeded the local attachment transfer limit, so the Docker bytes were not rehashed locally. [Main build and artifacts](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50038024382)
+
+## Phase 3 checkpoint
+
+- The feasibility branch `research/haruneko-feasibility` pins HaruNeko at `835ca75` and records license provenance and the family inventory. The offline Rust prototype exercises default MangaStream catalog, chapter and reader markup with original fixtures. [Audit and prototype](HARUNEKO.md) · [PR #6](https://github.com/CerberusRev/RustyNekoFork/pull/6)
+- The tested application commit is `65a68c7`. Formatting, both Clippy configurations and the headless check passed locally. Desktop tests had 214 passes and 4 ignored. Headless tests had 131 passes and 1 ignored. [Commit](https://github.com/CerberusRev/RustyNekoFork/commit/65a68c73a41f214d4f646cc81e619f97be514aa7) · [Hosted checks](https://github.com/CerberusRev/RustyNekoFork/actions/runs/50040440020)
+- The first live candidate is LianScans. Verify public catalog, chapter and page responses, including the image hosts and chapter order, before proposing a production registration. HaruNeko's pinned Stray Fansub fixture flags reader login. The offline prototype adds no source to the shipped catalog. [LianScans upstream fixture](https://github.com/manga-download/haruneko/blob/835ca75c378c1ffb7230f098c2b65199e51c105b/web/src/engine/websites/LianScans_e2e.ts)
 
 ## Subsequent milestones
 
