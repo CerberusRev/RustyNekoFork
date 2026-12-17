@@ -1,6 +1,6 @@
 # RustyNekoFork development handoff
 
-**Start with Phase 1.** Verify the fork’s GitHub Actions setup on the feature branch before merging. The inherited workflow can publish release assets and a container from `main`. The first provider refactor is already on GitHub.
+**Phase 1 is in progress.** Resume [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) against the fork. Verify hosted checks before merging. The feature branch separates automatic main builds from opt-in release publication. The old workflow on main still has automatic publication until the change lands.
 
 ## Recover the exact working state
 
@@ -9,9 +9,9 @@
 | Working repository | [CerberusRev/RustyNekoFork](https://github.com/CerberusRev/RustyNekoFork) |
 | Fork base | [main at 1c69000](https://github.com/CerberusRev/RustyNekoFork/commit/1c6900028d1bf1dda531825a2e55c4094e4e0d94) |
 | Working branch | [refactor/provider-registry](https://github.com/CerberusRev/RustyNekoFork/tree/refactor/provider-registry) |
-| Last tested code | [c03bce9](https://github.com/CerberusRev/RustyNekoFork/commit/c03bce98cfe217a6e9afed28f6100011dcbd5666) |
-| Integration | Branch pushed and verified. No open PR found for this branch. No merge performed. |
-| Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Only the fork remote `origin` was configured. |
+| Provider code | [c03bce9](https://github.com/CerberusRev/RustyNekoFork/commit/c03bce98cfe217a6e9afed28f6100011dcbd5666) |
+| Integration | Draft [PR #1](https://github.com/CerberusRev/RustyNekoFork/pull/1) targets the fork. No merge performed. |
+| Original project | [Arlangue/RustyNeko](https://github.com/Arlangue/RustyNeko). Fetched as `upstream` locally. Both main branches matched at `1c69000` during setup. |
 
 Use GitHub as the durable record. If a checkout exists, inspect it first. Preserve uncommitted work. For a fresh checkout use the following command.
 
@@ -47,14 +47,24 @@ Build on RustyNeko. Keep the separate Slint rewrite paused and retain the RustyN
 
 **Remaining limitation.** Registration covers metadata. Search, chapter listing, page retrieval, download orchestration and delay settings still contain provider-specific branches. No new websites were added. No converter has been built.
 
-## Phase 1 checklist for the next session
+## Phase 1 checkpoint
 
-1. Inspect [fork Actions](https://github.com/CerberusRev/RustyNekoFork/actions). The push-run query for `c03bce9` returned zero runs. The cause is unconfirmed. Check whether Actions is enabled for the fork and whether action policies or permissions block it. A docs-only push falls outside the workflow path filters.
-2. Reuse `rust-native.yml`. Run **RustyNeko native checks** via `workflow_dispatch` on **refactor/provider-registry** or verify the PR checks against the fork. Capture the run URL, exact SHA and results for Windows desktop and Linux headless, including Docker checks. Resolve failures before merging.
-3. Review release behavior first. A qualifying push or manual run on `main` can update the rolling `latest` release and publish multi-architecture images to GHCR. Branch checks skip those publication steps and the main-only release builds. If only CI artifacts are wanted, separate publishing from builds before merging. Check repository links, package permissions and release destinations for the fork.
-4. Review [the fork diff](https://github.com/CerberusRev/RustyNekoFork/compare/main...refactor/provider-registry). Target **CerberusRev/RustyNekoFork main** for the PR. GitHub may suggest the original repository as the base. After checks and release review, merge into the fork and verify its resulting SHA and workflow. Confirm Windows x64, Linux desktop and Linux headless artifacts before reporting a release.
-5. Add `ROADMAP.md`, `CHANGELOG.md` and `DEVELOPMENT.md`. Record actual milestones, compatibility decisions, build instructions and verification results. If absent, add the local remote with `git remote add upstream https://github.com/Arlangue/RustyNeko.git`. Fetch and review divergence before integrating upstream changes. Remotes are local to each clone.
-6. Start Phase 2 from the verified fork base. Test, commit and push each completed milestone. Verify the remote SHA and refresh this handoff with the next concrete action.
+- [0cca547](https://github.com/CerberusRev/RustyNekoFork/commit/0cca547) retains automatic build artifacts on qualifying main pushes. Both publication jobs require successful Windows and Linux checks and a manual main run with the publish input selected. Actionlint and local checks of both job conditions passed.
+- [5fb67bc](https://github.com/CerberusRev/RustyNekoFork/commit/5fb67bc) adds [development instructions](../DEVELOPMENT.md), [roadmap](../ROADMAP.md) and [changelog](../CHANGELOG.md). The Docker image source label points to this fork. Upstream downloads are identified separately.
+- Repeated the Rust checks below on Linux. Compose validation and Dockerfile lint passed. The local image for `5fb67bc` passed the workflow’s hardened dashboard and health checks plus token enforcement (401 without a token, success with it). The cloud build required a temporary BuildKit secret mount for Cargo to trust the host CA bundle during compilation. The repository Dockerfile contains no environment-specific certificate changes. Hosted Windows and Linux jobs remain unverified.
+
+### Next actions
+
+1. Check [fork Actions](https://github.com/CerberusRev/RustyNekoFork/actions). At PR creation GitHub listed zero workflows and no checks. Dispatch by file name returned 404 and the integration could not read repository Actions permissions (403). Verify the fork owner has enabled Actions. Check workflow policies if it remains unavailable.
+2. Run **RustyNeko native checks** on **refactor/provider-registry**. Avoid dispatching the inherited workflow on main. From an authenticated shell use the commands below. Confirm the actual head SHA and capture the run URL, Windows and Linux results, including the container tests.
+3. Once checks pass, review the diff, mark PR #1 ready and merge into **CerberusRev/RustyNekoFork main**. Verify the resulting main SHA and artifacts on the run page. Keep public distribution off unless a release is requested.
+4. Start Phase 2 from the verified fork base. Test, commit and push completed milestones. Verify the remote SHA and refresh this file with remaining risks and the next action.
+
+```sh
+gh workflow list --all -R CerberusRev/RustyNekoFork
+gh workflow run rust-native.yml -R CerberusRev/RustyNekoFork --ref refactor/provider-registry
+gh run list -R CerberusRev/RustyNekoFork --branch refactor/provider-registry --limit 5
+```
 
 ## Verification baseline
 
