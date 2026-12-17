@@ -15,6 +15,7 @@ use std::{
 #[cfg(feature = "gui")]
 mod anilist;
 mod archive;
+mod atsu;
 mod bookmark_import;
 mod chapters;
 mod connector;

@@ -26,6 +26,7 @@ pub struct Pacing {
     pub cli_delay_first_page: bool,
     pub page_referer: PageReferer,
     pub page_user_agent: Option<&'static str>,
+    pub headless_image_user_agent: Option<&'static str>,
     #[cfg(feature = "gui")]
     pub desktop_pages: DesktopPages,
     pub fixed_headless_page_delay: bool,
@@ -54,6 +55,7 @@ impl Pacing {
             cli_delay_first_page: true,
             page_referer: PageReferer::Chapter,
             page_user_agent: None,
+            headless_image_user_agent: None,
             #[cfg(feature = "gui")]
             desktop_pages: DesktopPages::RequestDelay,
             fixed_headless_page_delay: false,
@@ -370,6 +372,17 @@ providers! {
         pacing: Pacing::new(1_500, 900),
         covers: CoverPolicy::Remote { proxy_hosts: &["cdn.flamecomics.xyz"], proxy_path_prefix: Some("/uploads/images/series/") },
         homepage: true
+    },
+    [] Atsu => {
+        id: "atsu", alias: "atsumaru", host: "atsu.moe", source: crate::atsu::Atsu,
+        desktop_delay: atsu_ms, headless_delay: atsu_delay_ms,
+        pacing: Pacing {
+            page_user_agent: Some(crate::atsu::USER_AGENT),
+            headless_image_user_agent: Some(crate::atsu::USER_AGENT),
+            ..Pacing::new(1_500, 900)
+        },
+        covers: CoverPolicy::Remote { proxy_hosts: &["cdn.atsu.moe"], proxy_path_prefix: Some("/static/posters/") },
+        homepage: false
     },
     #[cfg(test)] [#[cfg(any())]] #[value(skip)] Fixture => {
         id: "fixture", alias: "fixture_source", host: "fixture.example", source: crate::fixture_provider::Fixture,

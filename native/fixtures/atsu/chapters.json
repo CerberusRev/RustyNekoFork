@@ -1,0 +1,7 @@
+{
+  "chapters": [
+    {"id": "ch_1", "title": "Chapter 1", "number": 1, "createdAt": 1767225600000},
+    {"id": "ch_2-alt", "title": "Chapter 2", "number": 2},
+    {"id": "ch_2", "title": "Chapter 2", "number": 2}
+  ]
+}

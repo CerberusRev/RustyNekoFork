@@ -1,0 +1,7 @@
+{
+  "hits": [
+    {"document": {"id": "S_42", "title": "Cobalt Workshop", "type": "Manga", "poster": "/static/posters/cobalt.avif"}},
+    {"document": {"id": "L-9", "title": "Tidal Library", "type": "Manhwa", "poster": "https://other.example/cover.jpg"}},
+    {"document": {"id": "N-1", "title": "Cobalt Workshop Novel", "type": "Novel"}}
+  ]
+}
