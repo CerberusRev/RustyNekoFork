@@ -2,6 +2,11 @@ name: RustyNeko native checks
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish latest release assets and the GHCR image from main
+        type: boolean
+        default: false
   push:
     paths:
       - "Cargo.toml"
@@ -212,8 +217,8 @@ jobs:
 
   publish-container:
     name: Publish multi-arch container image
-    needs: [headless-linux]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [desktop-windows, headless-linux]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -262,7 +267,7 @@ jobs:
   publish-latest-release:
     name: Publish latest release assets
     needs: [desktop-windows, headless-linux]
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish
     runs-on: ubuntu-22.04
     permissions:
       contents: write
