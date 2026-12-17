@@ -158,8 +158,11 @@ jobs:
             sleep 1
           done
           jq -e '.ok == true and .product == "RustyNeko" and .poll_interval_seconds == 0 and .auto_download == false' health.json
-          curl --fail --silent http://127.0.0.1:18765/healthz | grep -qx "ok"
-          curl --fail --silent http://127.0.0.1:18765/ | grep -q "RustyNeko"
+          # Under pipefail, grep -q can close the pipe before curl finishes (exit 23).
+          curl -fsS http://127.0.0.1:18765/healthz -o health.txt
+          grep -qx "ok" health.txt
+          curl -fsS http://127.0.0.1:18765/ -o dashboard.html
+          grep -q "RustyNeko" dashboard.html
       - name: Check token enforcement
         shell: bash
         run: |
